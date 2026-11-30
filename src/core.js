@@ -1,5 +1,5 @@
 import {logInfo,conversationMessages} from './workflows.js';
-export const MAX_FILE = 100 * 1024 * 1024;
+export const MAX_FILE = 2 * 1024 * 1024 * 1024;
 export const MAX_LINE = 2 * 1024 * 1024;
 export function parseLine(raw, line) {
   if (line === 1) raw = raw.replace(/^\uFEFF/, '');

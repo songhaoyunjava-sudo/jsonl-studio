@@ -4,6 +4,7 @@ import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs/promises';
 import native from '../electron/folder.cjs';
+import fsSource from '../electron/file-source.cjs';
 import {browserDirectory,fileKind,preferredRow} from '../src/folder-workspace.js';
 
 test('browser folder lists supported top-level names only, naturally sorted',()=>{
@@ -30,16 +31,18 @@ test('native folder lists without reading, only reads authorized tokens with siz
  await fs.writeFile(path.join(root,'note.txt'),'skip');
  const original=Buffer.from('{"id":9223372036854775807}\n','utf8');
  await fs.writeFile(path.join(root,'task.ndjson'),original);
- await fs.writeFile(path.join(root,'large.json'),Buffer.alloc(2*1024*1024+1));
+ await fs.writeFile(path.join(root,'large.json'),'');
+ await fs.truncate(path.join(root,'large.json'),fsSource.JSON_MAX+1);
  const folder=await native.listFolder(root);
  assert.deepEqual(folder.entries.map(x=>x.name).sort(),['large.json','task.ndjson']);
  assert.deepEqual(Object.keys(folder.entries[0]).sort(),['id','name']);
- const token=folder.entries.find(x=>x.name==='task.ndjson').id;
- assert.deepEqual((await native.readFolderFile(folder,token)).bytes,original);
- await assert.rejects(native.readFolderFile(folder,'../outside.json'),/授权/);
- await assert.rejects(native.readFolderFile(folder,folder.entries.find(x=>x.name==='large.json').id),/2 MiB/);
+ const sources=new fsSource.FileSources();
+ const source=await sources.grant(path.join(root,'task.ndjson'),{directory:root});
+ assert.deepEqual(await sources.read(source,0,original.length),original);
+ await assert.rejects(sources.read({...source,id:'../outside.json'},0,1),/权限/);
+ await assert.rejects(sources.grant(path.join(root,'large.json'),{directory:root}),/16 MiB/);
  await fs.unlink(path.join(root,'task.ndjson'));
- await assert.rejects(native.readFolderFile(folder,token));
+ await assert.rejects(sources.read(source,0,original.length));
 });
 test('native folder excludes symlinks and refuses files replaced by a symlink',{skip:process.platform==='win32'},async(t)=>{
  const root=await fs.mkdtemp(path.join(os.tmpdir(),'jsonl-folder-link-'));
@@ -48,7 +51,9 @@ test('native folder excludes symlinks and refuses files replaced by a symlink',{
  await fs.symlink('source.json',path.join(root,'initial.json'));
  const folder=await native.listFolder(root);
  assert.equal(folder.entries.length,1);
+ const sources=new fsSource.FileSources();
+ const source=await sources.grant(path.join(root,'source.json'),{directory:root});
  await fs.unlink(path.join(root,'source.json'));
  await fs.symlink('initial.json',path.join(root,'source.json'));
- await assert.rejects(native.readFolderFile(folder,folder.entries[0].id),/已变更/);
+ await assert.rejects(sources.read(source,0,2),/链接/);
 });

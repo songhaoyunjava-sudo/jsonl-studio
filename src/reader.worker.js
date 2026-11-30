@@ -1,11 +1,84 @@
-import {readFile,matches,summarize} from './core.js';
-let rows=[], filtered=[];
-self.onmessage=async({data})=>{
+import {ByteLineIndex,blobSource} from './byte-index.js';
+
+let index=new ByteLineIndex(),filter={query:'',status:'all'},rangeId=0,opening=false;
+let running=false,latestQuery=0,latestDetail=0;
+const pendingRanges=new Map(),queue=[];
+function readSource({file,source}){
+ if(file)return blobSource(file);
+ if(!source)return null;
+ return {
+  ...source,
+  read(offset,length){
+   const requestId=++rangeId;
+   return new Promise((resolve,reject)=>{
+    pendingRanges.set(requestId,{resolve,reject});
+    postMessage({type:'read-range',requestId,source,offset,length});
+   });
+  }
+ };
+}
+async function detail(data) {
+ const row=await index.detail(data.line);
+ if(data.id===latestDetail)postMessage({type:'detail',id:data.id,row});
+}
+function reportError(error,data){
+ if(error?.name==='AbortError')return;
+ postMessage({type:'error',operation:data.type,id:data.id,message:error?.message??String(error)});
+}
+async function dispatch(data){
  const {type,id}=data;
+ if(type==='load'){
+  opening=true;filter={query:'',status:'all'};
+  try{
+   const result=await index.open(readSource(data),{
+    progress:progress=>postMessage({type:'progress',progress}),
+    partial:async(progress)=>{
+     const {rows}=await index.page();
+     postMessage({type:'partial',count:index.count,valid:index.valid,progress,rows});
+    }
+   });
+   postMessage({type:'loaded',...result});
+  }finally{opening=false;}
+ }else if(type==='update'){
+  const result=await index.update(readSource(data),{progress:progress=>postMessage({type:'progress',progress})});
+  postMessage({type:'loaded',...result});
+ }else if(type==='query'){
+  if(id!==latestQuery)return;
+  const {query='',status='all'}=data;
+  const result=await index.page(data,()=>id!==latestQuery);
+  if(id===latestQuery){filter={query,status};postMessage({type:'page',id,...result});}
+ }else if(type==='detail'){
+  if(id===latestDetail)await detail(data);
+ }else if(type==='export'){
+  postMessage({type:'export',blob:await index.export(filter)});
+ }
+}
+async function drain(){
+ if(running)return;
+ running=true;
  try{
-  if(type==='load'){rows=await readFile(data.file,progress=>postMessage({type:'progress',progress})); filtered=rows;postMessage({type:'loaded',count:rows.length,valid:rows.filter(r=>r.valid).length});}
-  if(type==='query'){filtered=rows.filter(r=>matches(r,data.query,data.status));const page=data.tail?Math.max(1,Math.ceil(filtered.length/100)):Math.min(Math.max(1,data.page),Math.max(1,Math.ceil(filtered.length/100)));postMessage({type:'page',id,page,count:filtered.length,rows:filtered.slice((page-1)*100,page*100).map(summarize)});}
-  if(type==='detail')postMessage({type:'detail',id,row:rows.find(r=>r.line===data.line)});
-  if(type==='export')postMessage({type:'export',blob:new Blob(filtered.map(r=>r.raw+'\n'),{type:'application/x-ndjson'})});
- }catch(e){postMessage({type:'error',message:e.message});}
+  while(queue.length){
+   const data=queue.shift();
+   try{await dispatch(data);}catch(error){reportError(error,data);}
+  }
+ }finally{running=false;}
+}
+self.onmessage=({data})=>{
+ if(data.type==='range-result'){
+  const item=pendingRanges.get(data.requestId);
+  if(!item)return;
+  pendingRanges.delete(data.requestId);
+  if(data.error)item.reject(new Error(data.error));else item.resolve(data.bytes);
+  return;
+ }
+ if(data.type==='query')latestQuery=data.id;
+ if(data.type==='detail'){
+  latestDetail=data.id;
+  // The UI can read a previewed row while the remaining offsets are still scanned.
+  if(opening&&index.indexOfLine(data.line)>=0){
+   detail(data).catch(error=>reportError(error,data));
+   return;
+  }
+ }
+ queue.push(data);void drain();
 };

@@ -1,64 +1,170 @@
 <script setup>
-import {computed,ref,shallowRef,watch} from 'vue';
+import {computed,onBeforeUnmount,ref,shallowRef,watch} from 'vue';
 import {ElMessage} from 'element-plus';
 import AnalysisNode from './AnalysisNode.vue';
-import {MAX_INPUT,analyzeJson,formatJson,findPointer,diffJson,previewNode} from './json-analysis.js';
+import {MAX_INPUT} from './json-analysis.js';
+
 const props=defineProps({record:Object});
+const INPUT_PREVIEW=128*1024;
 const demo='{"request_id":9223372036854775807,"data":{"name":"示例","items":[{"id":1,"price":0.1234567890123456789}]},"ok":true}';
-const input=ref(''),other=ref(''),fileInput=ref(),rightFile=ref(),origin=ref(''),mode=ref('format'),tab=ref('tree'),indent=ref(2);
-const document=shallowRef(null),result=shallowRef(null),error=ref(''),pointer=ref(''),nodeError=ref(''),picked=shallowRef(null),compact=ref(false),sorted=ref(false),revision=ref(0),openDiff=ref(new Set());
-let fileRequest=0;
-const output=computed(()=>document.value?formatJson(document.value.root,{compact:compact.value,sort:sorted.value,indent:indent.value}):'');
-const extracted=computed(()=>picked.value?formatJson(picked.value,{indent:indent.value}):'');
-function clearResult(){openDiff.value=new Set();document.value=null;result.value=null;error.value='';pointer.value='';picked.value=null;nodeError.value='';}
-watch([input,other,mode],clearResult,{flush:'sync'});
+const emptyInput=()=>({data:'',preview:'',truncated:false});
+const left=shallowRef(emptyInput()),right=shallowRef(emptyInput());
+const fileInput=ref(),rightFile=ref(),origin=ref(''),mode=ref('format'),tab=ref('tree'),indent=ref(2);
+const document=shallowRef(null),result=shallowRef(null),error=ref(''),pointer=ref(''),nodeError=ref(''),picked=shallowRef(null),output=shallowRef(null);
+const busy=ref(false),compact=ref(false),sorted=ref(false),revision=ref(0),openDiff=ref(new Set()),diffDetails=ref(new Map());
+const options=computed(()=>({compact:compact.value,sort:sorted.value,indent:indent.value}));
+let worker=null,generation=0,sequence=0,pickRequest=0,outputRequest=0;
+const pending=new Map();
+function stopWorker(){
+ generation++;
+ worker?.terminate();worker=null;
+ for(const p of pending.values())p.reject(Object.assign(new Error('分析已取消'),{name:'AbortError'}));
+ pending.clear();
+}
+function clearPick(){pickRequest++;picked.value=null;nodeError.value='';}
+function clearResult(){
+ stopWorker();busy.value=false;openDiff.value=new Set();diffDetails.value=new Map();document.value=null;
+ output.value=null;result.value=null;error.value='';pointer.value='';clearPick();
+}
+watch(mode,clearResult,{flush:'sync'});
+onBeforeUnmount(stopWorker);
 function errorText(e){return e.line?`第 ${e.line} 行，第 ${e.column} 列：${e.message}`:e.message;}
-function run(action='validate'){
- clearResult();compact.value=action==='compact';sorted.value=action==='sort';revision.value++;
- let parsed;
- try{parsed=analyzeJson(input.value);}catch(e){error.value=(mode.value==='compare'?'左侧：':'')+errorText(e);return;}
- if(mode.value==='compare'){
-  let right;
-  try{right=analyzeJson(other.value);}catch(e){error.value='右侧：'+errorText(e);return;}
-  try{result.value=diffJson(parsed,right);}catch(e){error.value=errorText(e);}
- }else{
-  document.value=parsed;tab.value=action==='validate'?'tree':'text';
- }
+function request(action,payload={}){
+ if(!worker)return Promise.reject(Object.assign(new Error('分析已取消'),{name:'AbortError'}));
+ const id=++sequence;
+ return new Promise((resolve,reject)=>{
+  pending.set(id,{resolve,reject});
+  try{worker.postMessage({id,action,payload});}
+  catch(e){pending.delete(id);reject(e);}
+ });
 }
-function resetInput(value,source){
- fileRequest++;
- input.value=value;origin.value=source;run();
+function updatePreview(side,preview){
+ if(preview?.text===undefined)return;
+ const target=side==='left'?left:right;
+ target.value={...target.value,preview:preview.text,truncated:preview.truncated};
 }
-watch(()=>props.record,entry=>{if(entry){mode.value='format';resetInput(entry.raw,entry.label);}}, {immediate:true});
-function loadDemo(){
- mode.value='format';resetInput(demo,'内置示例');
-}
-async function loadFile(event,side='left'){
- const file=event.target.files?.[0];event.target.value='';
- if(!file)return;
- if(file.size>MAX_INPUT){ElMessage.warning('单份 JSON 文件最大 2 MiB');return;}
- const request=++fileRequest;
+async function run(action='validate'){
+ clearResult();compact.value=action==='compact';sorted.value=action==='sort';revision.value++;busy.value=true;
+ const current=generation;
+ try{worker=new Worker(new URL('./json-analysis.worker.js',import.meta.url),{type:'module'});}
+ catch{busy.value=false;error.value='当前环境无法启动后台分析任务';return;}
+ worker.onmessage=({data})=>{
+  if(current!==generation)return;
+  const slot=pending.get(data.id);if(!slot)return;
+  pending.delete(data.id);
+  if(data.error)slot.reject(Object.assign(new Error(data.error.message),data.error));
+  else slot.resolve(data.result);
+ };
+ worker.onerror=()=>{
+  if(current!==generation)return;
+  clearResult();error.value='分析任务异常中止，请重新打开 JSON';
+ };
  try{
-  const value=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
-  if(request===fileRequest){if(side==='right'){other.value=value;run();}else resetInput(value,file.name);}
- }catch{if(request===fileRequest)ElMessage.error('读取失败，请选择 UTF-8 JSON 文件');}
+  const value=await request('run',{mode:mode.value,left:left.value.data,right:right.value.data});
+  if(current!==generation)return;
+  updatePreview('left',value.leftPreview);updatePreview('right',value.rightPreview);
+  if(value.analysisError){error.value=errorText(value.analysisError);return;}
+  if(mode.value==='compare')result.value=value.result;
+  else{tab.value=action==='validate'?'tree':'text';document.value=value;}
+ }catch(e){if(current===generation)error.value=errorText(e);}
+ finally{if(current===generation)busy.value=false;}
 }
-function updateInput(value){fileRequest++;input.value=value;origin.value='';}
-function locate(path){
- pointer.value=path;nodeError.value='';picked.value=null;
- try{if(document.value)picked.value=findPointer(document.value.root,path);}catch(e){nodeError.value=e.message;}
+async function refreshOutput(){
+ if(tab.value!=='text'||!document.value)return;
+ const current=generation,token=++outputRequest;
+ try{const value=await request('formatPreview',{options:options.value});if(current===generation&&token===outputRequest)output.value=value;}
+ catch(e){if(current===generation&&token===outputRequest)error.value=errorText(e);}
 }
-async function copy(value){
+watch([tab,document,options],refreshOutput);
+function setSource(side,data){
+ const target=side==='left'?left:right;
+ const preview=typeof data==='string'?data.slice(0,INPUT_PREVIEW):'';
+ target.value={data,preview,truncated:typeof data==='string'&&data.length>INPUT_PREVIEW};
+}
+function resetInput(value,source){setSource('left',value);origin.value=source;run();}
+watch(()=>props.record,entry=>{
+ if(entry){mode.value='format';const value=entry.file??entry.raw??'';resetInput(value,entry.label??entry.file?.name??'');}
+},{immediate:true});
+function loadDemo(){mode.value='format';resetInput(demo,'内置示例');}
+function loadFile(event,side='left'){
+ const file=event.target.files?.[0];event.target.value='';if(!file)return;
+ if(file.size>MAX_INPUT){ElMessage.warning('单份 JSON 文件最大 16 MiB');return;}
+ if(side==='right'){setSource('right',file);run();}else resetInput(file,file.name);
+}
+function replaceInput(side){clearResult();setSource(side,'');if(side==='left')origin.value='';}
+function applyInput(side,value,element){
+ const target=side==='left'?left:right;
+ if(value.length>MAX_INPUT){
+  element.value=target.value.preview;
+  ElMessage.warning('粘贴内容超过 16 Mi UTF-16 代码单元限制');return;
+ }
+ clearResult();setSource(side,value);element.value=target.value.preview;
+ if(side==='left')origin.value='';
+}
+function updateInput(event,side){applyInput(side,event.target.value,event.target);}
+function pasteInput(event,side){
+ const target=side==='left'?left:right;
+ if(target.value.truncated)return;
+ const paste=event.clipboardData?.getData('text/plain');
+ const el=event.target;
+ if(paste===undefined||el.value.length-(el.selectionEnd-el.selectionStart)+paste.length<=INPUT_PREVIEW)return;
+ event.preventDefault();
+ applyInput(side,el.value.slice(0,el.selectionStart)+paste+el.value.slice(el.selectionEnd),el);
+}
+const fetchChildren=(id,offset)=>request('children',{id,offset});
+async function select(action,payload){
+ clearPick();const current=generation,token=pickRequest;
+ try{
+  const value=await request(action,{...payload,options:{indent:indent.value}});
+  if(current===generation&&token===pickRequest){pointer.value=value.path;picked.value=value;}
+ }catch(e){if(current===generation&&token===pickRequest)nodeError.value=e.message;}
+}
+function locate(path){pointer.value=path;select('path',{path});}
+function locateNode(id){select('pick',{id});}
+watch(indent,()=>{if(picked.value)locate(picked.value.path);});
+async function copyText(value){
  try{await navigator.clipboard.writeText(value);ElMessage.success('已复制');}
  catch{ElMessage.warning('剪贴板不可用，请手动选择文本');}
 }
-function download(){
- const url=URL.createObjectURL(new Blob([output.value],{type:'application/json'}));
- const a=window.document.createElement('a');a.href=url;a.download='analysis.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+async function copyFromWorker(action,payload){
+ const current=generation;
+ const pendingValue=request(action,payload);
+ try{
+  if(navigator.clipboard?.write&&typeof ClipboardItem==='function'){
+   // Pass worker output as a promise so Safari observes the original click activation.
+   const blob=pendingValue.then(value=>new Blob([value],{type:'text/plain'}));
+   blob.catch(()=>{});
+   await navigator.clipboard.write([new ClipboardItem({'text/plain':blob})]);
+   if(current===generation)ElMessage.success('已复制');
+  }else{
+   const value=await pendingValue;
+   if(current===generation)await copyText(value);
+  }
+ }catch(e){
+  if(current!==generation)return;
+  try{await pendingValue;ElMessage.warning('剪贴板不可用，请下载完整结果或手动选择预览文本');}
+  catch(analysisError){ElMessage.warning(analysisError.message);}
+ }
 }
-function diffDetail(node){if(!node)return '—';return formatJson(node,{indent:2});}
+function copyResult(){copyFromWorker('copyResult',{options:options.value});}
+function copyNode(){if(picked.value)copyFromWorker('copyNode',{path:picked.value.path,options:{indent:indent.value}});}
+async function download(){
+ const current=generation;
+ try{
+  const blob=await request('download',{options:options.value});
+  if(current!==generation)return;
+  const url=URL.createObjectURL(blob);
+  const a=window.document.createElement('a');a.href=url;a.download='analysis.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ }catch(e){if(current===generation)ElMessage.warning(e.message);}
+}
+async function toggleDiff(id,open){
+ if(!open){openDiff.value.delete(id);diffDetails.value.delete(id);return;}
+ openDiff.value.add(id);
+ const current=generation;
+ try{const detail=await request('diffDetail',{id});if(current===generation&&openDiff.value.has(id))diffDetails.value.set(id,detail);}
+ catch(e){if(current===generation&&openDiff.value.has(id))diffDetails.value.set(id,{left:{text:e.message},right:{text:'—'}});}
+}
 </script>
-
 <template>
  <section class="content analysis-workspace">
   <div class="page-heading"><div><h1>JSON 分析</h1><p>检查结构、保留数字精度，或定位两份 JSON 的差异。</p></div>
@@ -71,7 +177,8 @@ function diffDetail(node){if(!node)return '—';return formatJson(node,{indent:2
   <div class="analysis-grid">
    <section class="analysis-card">
     <header><strong>{{mode==='compare'?'左侧 JSON':'输入 JSON'}}</strong><span v-if="origin">{{origin}}</span></header>
-    <textarea :value="input" @input="updateInput($event.target.value)" :aria-label="mode==='compare'?'左侧 JSON':'输入 JSON'" placeholder="粘贴一份 JSON 文档，或从阅读器带入一条记录" spellcheck="false"></textarea>
+    <p v-if="left.truncated" class="analysis-note">大文档只显示开头；后台仍处理完整内容。<button type="button" class="text-action" @click="replaceInput('left')">替换为粘贴内容</button></p>
+    <textarea :value="left.preview" :readonly="left.truncated" @input="updateInput($event,'left')" @paste="pasteInput($event,'left')" :aria-label="mode==='compare'?'左侧 JSON':'输入 JSON'" placeholder="粘贴一份 JSON 文档，或从阅读器带入一条记录" spellcheck="false"></textarea>
     <div class="analysis-actions analysis-toolbar" v-if="mode==='format'">
      <el-button type="primary" @click="run('pretty')">格式化</el-button><el-button @click="run()">校验</el-button><el-button @click="run('compact')">压缩</el-button><el-button @click="run('sort')">按键排序</el-button>
      <label class="analysis-indent">缩进 <select v-model.number="indent" aria-label="缩进"><option :value="2">2 空格</option><option :value="4">4 空格</option></select></label>
@@ -79,38 +186,43 @@ function diffDetail(node){if(!node)return '—';return formatJson(node,{indent:2
    </section>
    <section v-if="mode==='compare'" class="analysis-card">
     <header><strong>右侧 JSON</strong><input ref="rightFile" type="file" accept=".json,.txt,application/json" hidden @change="loadFile($event,'right')"><el-button size="small" @click="rightFile.click()">打开右侧 JSON</el-button></header>
-    <textarea  :value="other" @input="fileRequest++;other=$event.target.value" aria-label="右侧 JSON" placeholder="粘贴用来比较的 JSON" spellcheck="false"></textarea>
+    <p v-if="right.truncated" class="analysis-note">大文档只显示开头；后台仍处理完整内容。<button type="button" class="text-action" @click="replaceInput('right')">替换为粘贴内容</button></p>
+    <textarea :value="right.preview" :readonly="right.truncated" @input="updateInput($event,'right')" @paste="pasteInput($event,'right')" aria-label="右侧 JSON" placeholder="粘贴用来比较的 JSON" spellcheck="false"></textarea>
    </section>
    <section v-else class="analysis-card">
     <header><strong>分析结果</strong><span v-if="document">{{document.count.toLocaleString()}} 节点 · 深度 {{document.maxDepth}}</span></header>
-    <div v-if="!document" class="analysis-empty">格式化或校验后，从这里查看输出。</div>
+    <div v-if="!document" class="analysis-empty">{{busy?'正在后台分析…':'格式化或校验后，从这里查看输出。'}}</div>
     <template v-else>
      <div class="analysis-actions analysis-toolbar results-actions">
-      <el-button :type="tab==='tree'?'primary':'default'" @click="tab='tree'">结构树</el-button><el-button :type="tab==='text'?'primary':'default'" @click="tab='text'">结果文本</el-button><el-button @click="copy(output)">复制结果</el-button><el-button @click="download">下载 JSON</el-button>
+      <el-button :type="tab==='tree'?'primary':'default'" @click="tab='tree'">结构树</el-button><el-button :type="tab==='text'?'primary':'default'" @click="tab='text'">结果文本</el-button><el-button @click="copyResult">复制结果</el-button><el-button @click="download">下载 JSON</el-button>
      </div>
      <p v-if="document.duplicates" class="analysis-note" role="status">检测到 {{document.duplicates}} 个重复键，输出会保留它们；歧义路径不可定位。</p>
-     <textarea v-if="tab==='text'" readonly :value="output" aria-label="结果文本" spellcheck="false"></textarea>
+     <template v-if="tab==='text'">
+      <p v-if="output?.truncated" class="analysis-note">仅预览开头 128 Ki 代码单元。下载可获取完整结果；复制有大小限制。</p>
+      <textarea readonly :value="output?.text??''" aria-label="结果文本" spellcheck="false"></textarea>
+     </template>
      <template v-else>
       <form class="analysis-pointer" @submit.prevent="locate(pointer)">
-       <el-input v-model="pointer" placeholder="/data/items/0/id（留空表示根）" aria-label="JSON Pointer" @input="picked=null;nodeError=''"/>
+       <el-input v-model="pointer" placeholder="/data/items/0/id（留空表示根）" aria-label="JSON Pointer" @input="clearPick"/>
        <el-button native-type="submit">定位</el-button>
       </form>
       <p v-if="nodeError" class="analysis-note" role="alert">{{nodeError}}</p>
-      <div class="analysis-tree"><AnalysisNode :key="revision" :node="document.root" :selected="picked?pointer:undefined" @pick="locate"/></div>
-      <div v-if="picked" class="analysis-extract"><div class="analysis-actions"><strong>选中节点 · {{pointer||'根'}}</strong><el-button size="small" :disabled="!pointer" @click="copy(pointer)">复制路径</el-button><el-button size="small" @click="copy(extracted)">复制节点</el-button></div><textarea readonly :value="extracted" aria-label="提取节点"></textarea></div>
+      <div class="analysis-tree"><AnalysisNode :key="revision" :node="document.root" :selected="picked?.id" :fetch-children="fetchChildren" @pick="locateNode"/></div>
+      <div v-if="picked" class="analysis-extract"><div class="analysis-actions"><strong>选中节点 · {{pointer||'根'}}</strong><el-button size="small" :disabled="!pointer" @click="copyText(pointer)">复制路径</el-button><el-button size="small" @click="copyNode">复制节点</el-button></div><p v-if="picked.truncated" class="analysis-note">仅预览开头；复制有大小限制。</p><textarea readonly :value="picked.text" aria-label="提取节点"></textarea></div>
      </template>
     </template>
    </section>
   </div>
   <div v-if="mode==='compare'" class="analysis-actions analysis-compare-bar"><el-button type="primary" @click="run()">比较 JSON</el-button><span>忽略对象键顺序，数组按下标比较；数字写法不同时列为差异。</span></div>
+  <p v-if="busy" class="analysis-foot" role="status">正在后台分析… <el-button size="small" @click="clearResult">取消</el-button></p>
   <p v-if="error" class="analysis-error" role="alert">{{error}}</p>
   <section v-if="result" class="analysis-card analysis-diff" aria-label="对比结果">
    <header><strong>{{result.count?'发现 '+result.count.toLocaleString()+' 处差异':'两份 JSON 没有差异'}}</strong><span v-if="result.count>result.changes.length">只显示前 {{result.changes.length}} 处</span></header>
-   <details v-for="change in result.changes" :key="change.path" @toggle="$event.target.open?openDiff.add(change.path):openDiff.delete(change.path)">
-    <summary><span :class="'diff-'+change.type">{{{added:'新增',removed:'删除',changed:'变更'}[change.type]}}</span><code>{{change.path||'根节点'}}</code><code>{{previewNode(change.left)}}</code><code>{{previewNode(change.right)}}</code></summary>
-    <div v-if="openDiff.has(change.path)" class="analysis-grid"><pre>{{diffDetail(change.left)}}</pre><pre>{{diffDetail(change.right)}}</pre></div>
+   <details v-for="change in result.changes" :key="change.id" @toggle="toggleDiff(change.id,$event.target.open)">
+    <summary><span :class="'diff-'+change.type">{{{added:'新增',removed:'删除',changed:'变更'}[change.type]}}</span><code>{{(change.path||'根节点')+(change.pathTruncated?'…':'')}}</code><code>{{change.left}}</code><code>{{change.right}}</code></summary>
+    <div v-if="openDiff.has(change.id)" class="analysis-grid"><pre>{{diffDetails.get(change.id)?.left?.text ?? '加载中…'}}{{diffDetails.get(change.id)?.left?.truncated?'…':''}}</pre><pre>{{diffDetails.get(change.id)?.right?.text ?? '加载中…'}}{{diffDetails.get(change.id)?.right?.truncated?'…':''}}</pre></div>
    </details>
   </section>
-  <p class="analysis-foot">所有内容在本机处理 · 单个文件最大 2 MiB · 不修改原始文件</p>
+  <p class="analysis-foot">所有内容在本机处理 · 单个文件最大 16 MiB · 100,000 节点 · 128 层 · 不修改原始文件</p>
  </section>
 </template>

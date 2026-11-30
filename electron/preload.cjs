@@ -1,8 +1,10 @@
 const {contextBridge,ipcRenderer}=require('electron');
 contextBridge.exposeInMainWorld('jsonlDesktop',Object.freeze({
  open:()=>ipcRenderer.invoke('jsonl:open-follow'),
- snapshot:()=>ipcRenderer.invoke('jsonl:snapshot'),
+ probe:id=>ipcRenderer.invoke('jsonl:probe-source',id),
+ readRange:(source,offset,length)=>ipcRenderer.invoke('jsonl:read-range',source,offset,length),
+ releaseSource:id=>ipcRenderer.invoke('jsonl:release-source',id),
  closeDirectory:()=>ipcRenderer.invoke('jsonl:close-directory'),
  openDirectory:()=>ipcRenderer.invoke('jsonl:open-directory'),
- readFolderFile:id=>ipcRenderer.invoke('jsonl:read-folder-file',id)
+ grantFolderFile:id=>ipcRenderer.invoke('jsonl:grant-folder-file',id)
 }));
