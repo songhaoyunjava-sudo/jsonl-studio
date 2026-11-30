@@ -25,7 +25,7 @@ jobs:
       - name: Check out the exact public v0.5.0 app source
         uses: actions/checkout@v7
         with:
-          ref: '7bc9bcb600c680e2b4a1159626f24bcdbbec4445'
+          ref: '46610a40292f2cc8ea8bfca4192e05d6c39613a5'
           persist-credentials: false
           path: app
       - uses: actions/setup-node@v7
@@ -76,7 +76,7 @@ jobs:
           test "${#assets[@]}" -eq 3
           for asset in "${assets[@]}"; do test -s "$asset"; done
           gh release create v0.5.0 "${assets[@]}" SHA256SUMS.txt \
-            --target 7bc9bcb600c680e2b4a1159626f24bcdbbec4445 \
+            --target 46610a40292f2cc8ea8bfca4192e05d6c39613a5 \
             --title 'JSONL Studio v0.5.0' \
             --notes-file ../release/scripts/release-v050.zh-CN.md \
             --prerelease

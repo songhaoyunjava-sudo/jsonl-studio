@@ -10,6 +10,6 @@ With Node.js 24 and npm, run `npm ci`, `npm run build`, then `npm run desktop`. 
 - Inspect logs or supported AI conversation and tool-call records.
 - Format, validate, sort, minify, query by JSON Pointer, or structurally compare JSON. The workbench preserves number literals without rounding.
 
-Try the [synthetic JSONL fixture](../examples/sample.jsonl) and [JSON fixture](../examples/sample.json). JSONL files are capped at 100 MiB; follow mode rereads modified files. The JSON workbench accepts files up to 2 MiB. Native Windows startup and log rotation are not verified yet.
+Try the [synthetic JSONL fixture](../examples/sample.jsonl) and [JSON fixture](../examples/sample.json). JSONL files are capped at 2 GiB and 10 million nonblank records. The index retains byte offsets, reads bodies on demand, and processes appends incrementally. The JSON workbench accepts files up to 16 MiB. See the [large-file spec and benchmark](../specs/004-large-files.md) for limitations. The Mac and Windows desktop UI has not been fully smoke-tested on real machines.
 
 Please file issues with synthetic or sanitized data. Source is distributed under the [MIT License](../LICENSE).

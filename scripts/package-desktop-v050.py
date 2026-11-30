@@ -15,7 +15,7 @@ import zipfile
 APP = Path(sys.argv[1]).resolve()
 OUT = Path(sys.argv[2]).resolve()
 VERSION = "0.5.0"
-ELECTRON = "39.8.10"
+ELECTRON = "43.8.13"
 UPSTREAM = f"https://github.com/electron/electron/releases/download/v{ELECTRON}"
 PLATFORMS = ("darwin-arm64", "darwin-x64", "win32-x64")
 FILENAMES = dict(zip(PLATFORMS, (
