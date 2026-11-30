@@ -234,6 +234,10 @@ export class ByteLineIndex {
   if(error)return {line,raw:strip(text,line),valid:false,kind:'error',error,truncated:!!(flag&TOO_LONG)};
   return parseLine(text,line)??{line,raw:strip(text,line),valid:false,kind:'error',error:'文件内容已变化'};
  }
+ async pageForLine(line){
+  const index=this.indexOfLine(line);
+  return index<0?null:this.page({page:Math.floor(index/PAGE_SIZE)+1});
+ }
  async detail(line){
   const index=this.indexOfLine(line);
   if(index<0)return undefined;

@@ -166,3 +166,15 @@ test('worker sends early first page and answers detail while later native ranges
  worker.postMessage({type:'load',source:src});
  await finished;
 });
+
+test('a line jump finds its unfiltered page by physical line, excluding blanks',async()=>{
+ const source=blobSource(new Blob([Array.from({length:201},(_,i)=>i===50?'':JSON.stringify({i})).join('\n')]));
+ const index=new ByteLineIndex();
+ await index.open(source);
+ const page=await index.pageForLine(102);
+ assert.equal(page.page,2);
+ assert.equal(page.count,200);
+ assert.equal(page.rows[0].line,102);
+ assert.equal(await index.pageForLine(51),null);
+ assert.equal(await index.pageForLine(202),null);
+});

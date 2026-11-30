@@ -6,7 +6,7 @@ export function logInfo(value) {
   const level = value.level ?? value.severity ?? value.loglevel;
   const timestamp = value.timestamp ?? value.time ?? value.ts ?? value['@timestamp'];
   if (message === undefined && level === undefined && timestamp === undefined) return null;
-  return { message: text(message), level: text(level || 'INFO').toUpperCase(), timestamp: text(timestamp) };
+  return { message: text(message), level: text(level).trim().toUpperCase(), timestamp: text(timestamp) };
 }
 export function conversationMessages(value) {
   const candidates = Array.isArray(value?.messages) ? value.messages : object(value?.message) ? [value.message] : [value];

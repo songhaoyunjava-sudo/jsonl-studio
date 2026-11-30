@@ -11,7 +11,7 @@ function owner(event){
  return {win,...context,context};
 }
 function createWindow(){
- const win=new BrowserWindow({width:1440,height:940,minWidth:880,minHeight:640,title:'JSONL Studio',backgroundColor:'#f6f8fa',autoHideMenuBar:true,webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,preload:path.join(__dirname,'preload.cjs')}});
+ const win=new BrowserWindow({width:1440,height:940,minWidth:880,minHeight:640,title:'JSONL Studio',icon:path.join(__dirname,'../dist/brand/jsonl-studio.png'),backgroundColor:'#f6f8fa',autoHideMenuBar:true,webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,preload:path.join(__dirname,'preload.cjs')}});
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  win.webContents.on('will-navigate',e=>e.preventDefault());
  win.loadFile(path.join(__dirname,'../dist/index.html'));

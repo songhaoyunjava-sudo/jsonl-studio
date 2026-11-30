@@ -42,6 +42,13 @@ async function dispatch(data){
  }else if(type==='update'){
   const result=await index.update(readSource(data),{progress:progress=>postMessage({type:'progress',progress})});
   postMessage({type:'loaded',...result});
+ }else if(type==='jump'){
+  if(id!==latestQuery)return;
+  const result=await index.pageForLine(data.line);
+  if(id!==latestQuery)return;
+  if(!result){postMessage({type:'jump-missing',id});return;}
+  filter={query:'',status:'all'};
+  postMessage({type:'page',id,jumpLine:data.line,...result});
  }else if(type==='query'){
   if(id!==latestQuery)return;
   const {query='',status='all'}=data;
@@ -71,7 +78,7 @@ self.onmessage=({data})=>{
   if(data.error)item.reject(new Error(data.error));else item.resolve(data.bytes);
   return;
  }
- if(data.type==='query')latestQuery=data.id;
+ if(data.type==='query'||data.type==='jump')latestQuery=data.id;
  if(data.type==='detail'){
   latestDetail=data.id;
   // The UI can read a previewed row while the remaining offsets are still scanned.

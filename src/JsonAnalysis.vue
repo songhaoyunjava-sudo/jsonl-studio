@@ -2,11 +2,13 @@
 import {computed,onBeforeUnmount,ref,shallowRef,watch} from 'vue';
 import {ElMessage} from 'element-plus';
 import AnalysisNode from './AnalysisNode.vue';
+import WorkspaceGlyph from './WorkspaceGlyph.vue';
+import WorkspaceEmpty from './WorkspaceEmpty.vue';
+import {CopyDocument,Download} from '@element-plus/icons-vue';
 import {MAX_INPUT} from './json-analysis.js';
 
 const props=defineProps({record:Object});
 const INPUT_PREVIEW=128*1024;
-const demo='{"request_id":9223372036854775807,"data":{"name":"示例","items":[{"id":1,"price":0.1234567890123456789}]},"ok":true}';
 const emptyInput=()=>({data:'',preview:'',truncated:false});
 const left=shallowRef(emptyInput()),right=shallowRef(emptyInput());
 const fileInput=ref(),rightFile=ref(),origin=ref(''),mode=ref('format'),tab=ref('tree'),indent=ref(2);
@@ -85,7 +87,6 @@ function resetInput(value,source){setSource('left',value);origin.value=source;ru
 watch(()=>props.record,entry=>{
  if(entry){mode.value='format';const value=entry.file??entry.raw??'';resetInput(value,entry.label??entry.file?.name??'');}
 },{immediate:true});
-function loadDemo(){mode.value='format';resetInput(demo,'内置示例');}
 function loadFile(event,side='left'){
  const file=event.target.files?.[0];event.target.value='';if(!file)return;
  if(file.size>MAX_INPUT){ElMessage.warning('单份 JSON 文件最大 16 MiB');return;}
@@ -167,35 +168,42 @@ async function toggleDiff(id,open){
 </script>
 <template>
  <section class="content analysis-workspace">
-  <div class="page-heading"><div><h1>JSON 分析</h1><p>检查结构、保留数字精度，或定位两份 JSON 的差异。</p></div>
-   <div class="analysis-actions"><input ref="fileInput" type="file" accept=".json,.txt,application/json" hidden @change="loadFile"><el-button @click="loadDemo">载入示例</el-button><el-button @click="fileInput.click()">打开 JSON</el-button></div>
+  <div class="page-heading"><div><h1>JSON 分析</h1><p>整理结构、检查语法，保留原始数字精度。</p></div><span class="format-label"><WorkspaceGlyph name="braces"/> JSON</span></div>
+  <div class="analysis-switch mode-tabs" role="group" aria-label="分析模式">
+   <button :class="{active:mode==='format'}" :aria-pressed="mode==='format'" @click="mode='format'"><WorkspaceGlyph name="braces"/>格式与结构</button>
+   <button :class="{active:mode==='compare'}" :aria-pressed="mode==='compare'" @click="mode='compare'"><WorkspaceGlyph name="compare"/>结构对比</button>
   </div>
-  <div class="analysis-switch mode-tabs" aria-label="分析模式">
-   <button :class="{active:mode==='format'}" @click="mode='format'">格式与结构</button>
-   <button :class="{active:mode==='compare'}" @click="mode='compare'">结构对比</button>
-  </div>
-  <div class="analysis-grid">
+  <div class="analysis-grid analysis-panes">
    <section class="analysis-card">
-    <header><strong>{{mode==='compare'?'左侧 JSON':'输入 JSON'}}</strong><span v-if="origin">{{origin}}</span></header>
+    <header><strong><WorkspaceGlyph name="file"/>{{mode==='compare'?'左侧 JSON':'输入 JSON'}}</strong><span v-if="origin" :title="origin">{{origin}}</span><input ref="fileInput" type="file" accept=".json,.txt,application/json" hidden @change="loadFile"><el-button text size="small" class="pane-open" @click="fileInput.click()">打开 JSON</el-button></header>
     <p v-if="left.truncated" class="analysis-note">大文档只显示开头；后台仍处理完整内容。<button type="button" class="text-action" @click="replaceInput('left')">替换为粘贴内容</button></p>
-    <textarea :value="left.preview" :readonly="left.truncated" @input="updateInput($event,'left')" @paste="pasteInput($event,'left')" :aria-label="mode==='compare'?'左侧 JSON':'输入 JSON'" placeholder="粘贴一份 JSON 文档，或从阅读器带入一条记录" spellcheck="false"></textarea>
+    <textarea :value="left.preview" :readonly="left.truncated" @input="updateInput($event,'left')" @paste="pasteInput($event,'left')" :aria-label="mode==='compare'?'左侧 JSON':'输入 JSON'" placeholder="在这里粘贴 JSON…" spellcheck="false"></textarea>
     <div class="analysis-actions analysis-toolbar" v-if="mode==='format'">
-     <el-button type="primary" @click="run('pretty')">格式化</el-button><el-button @click="run()">校验</el-button><el-button @click="run('compact')">压缩</el-button><el-button @click="run('sort')">按键排序</el-button>
+     <el-button type="primary" :disabled="!left.data" @click="run('pretty')"><WorkspaceGlyph name="run"/>格式化</el-button><el-button text :disabled="!left.data" @click="run()">校验</el-button><el-button text :disabled="!left.data" @click="run('compact')">压缩</el-button><el-button text :disabled="!left.data" @click="run('sort')">按键排序</el-button>
      <label class="analysis-indent">缩进 <select v-model.number="indent" aria-label="缩进"><option :value="2">2 空格</option><option :value="4">4 空格</option></select></label>
     </div>
    </section>
    <section v-if="mode==='compare'" class="analysis-card">
-    <header><strong>右侧 JSON</strong><input ref="rightFile" type="file" accept=".json,.txt,application/json" hidden @change="loadFile($event,'right')"><el-button size="small" @click="rightFile.click()">打开右侧 JSON</el-button></header>
+    <header><strong><WorkspaceGlyph name="file"/>右侧 JSON</strong><input ref="rightFile" type="file" accept=".json,.txt,application/json" hidden @change="loadFile($event,'right')"><el-button text size="small" @click="rightFile.click()">打开右侧 JSON</el-button></header>
     <p v-if="right.truncated" class="analysis-note">大文档只显示开头；后台仍处理完整内容。<button type="button" class="text-action" @click="replaceInput('right')">替换为粘贴内容</button></p>
     <textarea :value="right.preview" :readonly="right.truncated" @input="updateInput($event,'right')" @paste="pasteInput($event,'right')" aria-label="右侧 JSON" placeholder="粘贴用来比较的 JSON" spellcheck="false"></textarea>
    </section>
-   <section v-else class="analysis-card">
-    <header><strong>分析结果</strong><span v-if="document">{{document.count.toLocaleString()}} 节点 · 深度 {{document.maxDepth}}</span></header>
-    <div v-if="!document" class="analysis-empty">{{busy?'正在后台分析…':'格式化或校验后，从这里查看输出。'}}</div>
-    <template v-else>
-     <div class="analysis-actions analysis-toolbar results-actions">
-      <el-button :type="tab==='tree'?'primary':'default'" @click="tab='tree'">结构树</el-button><el-button :type="tab==='text'?'primary':'default'" @click="tab='text'">结果文本</el-button><el-button @click="copyResult">复制结果</el-button><el-button @click="download">下载 JSON</el-button>
+   <section v-else class="analysis-card result-pane">
+    <header><strong><WorkspaceGlyph name="output"/>分析结果</strong><span v-if="document">{{document.count.toLocaleString()}} 节点 · 深度 {{document.maxDepth}}</span></header>
+    <div class="analysis-actions analysis-toolbar results-actions">
+     <div class="result-mode mode-tabs" role="group" aria-label="结果显示方式">
+      <button type="button" :class="{active:tab==='tree'}" :aria-pressed="tab==='tree'" :disabled="!document" @click="tab='tree'">结构树</button>
+      <button type="button" :class="{active:tab==='text'}" :aria-pressed="tab==='text'" :disabled="!document" @click="tab='text'">结果文本</button>
      </div>
+     <div v-if="document" class="result-tools">
+      <el-button text :icon="CopyDocument" @click="copyResult">复制</el-button>
+      <el-button text :icon="Download" @click="download">下载</el-button>
+     </div>
+    </div>
+    <div v-if="!document" class="analysis-empty">
+     <WorkspaceEmpty icon="output" :title="busy?'正在分析…':'等待分析'" :hint="busy?'大文件也会在后台处理。':'粘贴或打开 JSON，再选择格式化或校验。'"/>
+    </div>
+    <template v-else>
      <p v-if="document.duplicates" class="analysis-note" role="status">检测到 {{document.duplicates}} 个重复键，输出会保留它们；歧义路径不可定位。</p>
      <template v-if="tab==='text'">
       <p v-if="output?.truncated" class="analysis-note">仅预览开头 128 Ki 代码单元。下载可获取完整结果；复制有大小限制。</p>
@@ -203,26 +211,29 @@ async function toggleDiff(id,open){
      </template>
      <template v-else>
       <form class="analysis-pointer" @submit.prevent="locate(pointer)">
-       <el-input v-model="pointer" placeholder="/data/items/0/id（留空表示根）" aria-label="JSON Pointer" @input="clearPick"/>
+       <el-input v-model="pointer" placeholder="输入 JSON Pointer，留空表示根" aria-label="JSON Pointer" @input="clearPick"/>
        <el-button native-type="submit">定位</el-button>
       </form>
       <p v-if="nodeError" class="analysis-note" role="alert">{{nodeError}}</p>
       <div class="analysis-tree"><AnalysisNode :key="revision" :node="document.root" :selected="picked?.id" :fetch-children="fetchChildren" @pick="locateNode"/></div>
-      <div v-if="picked" class="analysis-extract"><div class="analysis-actions"><strong>选中节点 · {{pointer||'根'}}</strong><el-button size="small" :disabled="!pointer" @click="copyText(pointer)">复制路径</el-button><el-button size="small" @click="copyNode">复制节点</el-button></div><p v-if="picked.truncated" class="analysis-note">仅预览开头；复制有大小限制。</p><textarea readonly :value="picked.text" aria-label="提取节点"></textarea></div>
+      <details v-if="picked" class="analysis-extract" open><summary>选中节点</summary><div class="analysis-actions"><strong>选中节点 · {{pointer||'根'}}</strong><el-button size="small" :disabled="!pointer" @click="copyText(pointer)">复制路径</el-button><el-button size="small" @click="copyNode">复制节点</el-button></div><p v-if="picked.truncated" class="analysis-note">仅预览开头；复制有大小限制。</p><textarea readonly :value="picked.text" aria-label="提取节点"></textarea></details>
      </template>
     </template>
    </section>
   </div>
-  <div v-if="mode==='compare'" class="analysis-actions analysis-compare-bar"><el-button type="primary" @click="run()">比较 JSON</el-button><span>忽略对象键顺序，数组按下标比较；数字写法不同时列为差异。</span></div>
-  <p v-if="busy" class="analysis-foot" role="status">正在后台分析… <el-button size="small" @click="clearResult">取消</el-button></p>
-  <p v-if="error" class="analysis-error" role="alert">{{error}}</p>
-  <section v-if="result" class="analysis-card analysis-diff" aria-label="对比结果">
-   <header><strong>{{result.count?'发现 '+result.count.toLocaleString()+' 处差异':'两份 JSON 没有差异'}}</strong><span v-if="result.count>result.changes.length">只显示前 {{result.changes.length}} 处</span></header>
-   <details v-for="change in result.changes" :key="change.id" @toggle="toggleDiff(change.id,$event.target.open)">
+  <div v-if="mode==='compare'" class="analysis-actions analysis-compare-bar"><el-button type="primary" :disabled="!left.data||!right.data" @click="run()"><WorkspaceGlyph name="compare"/>比较 JSON</el-button><span>忽略对象键顺序，数组按下标比较；数字写法不同时列为差异。</span></div>
+  <section v-if="mode==='compare'" class="analysis-card analysis-diff" tabindex="0" aria-label="对比结果">
+   <header><strong>{{!result?'对比结果':result.count?'发现 '+result.count.toLocaleString()+' 处差异':'两份 JSON 没有差异'}}</strong><span v-if="result&&result.count>result.changes.length">只显示前 {{result.changes.length}} 处</span></header>
+   <div v-if="!result" class="analysis-empty">执行比较后，在这里查看差异。</div>
+   <div v-else class="diff-scroll"><details v-for="change in result.changes" :key="change.id" @toggle="toggleDiff(change.id,$event.target.open)">
     <summary><span :class="'diff-'+change.type">{{{added:'新增',removed:'删除',changed:'变更'}[change.type]}}</span><code>{{(change.path||'根节点')+(change.pathTruncated?'…':'')}}</code><code>{{change.left}}</code><code>{{change.right}}</code></summary>
     <div v-if="openDiff.has(change.id)" class="analysis-grid"><pre>{{diffDetails.get(change.id)?.left?.text ?? '加载中…'}}{{diffDetails.get(change.id)?.left?.truncated?'…':''}}</pre><pre>{{diffDetails.get(change.id)?.right?.text ?? '加载中…'}}{{diffDetails.get(change.id)?.right?.truncated?'…':''}}</pre></div>
-   </details>
+   </details></div>
   </section>
-  <p class="analysis-foot">所有内容在本机处理 · 单个文件最大 16 MiB · 100,000 节点 · 128 层 · 不修改原始文件</p>
+  <div class="analysis-status">
+   <span v-if="error" class="analysis-status-error" role="alert" :title="error" tabindex="0">{{error}}</span>
+   <template v-else-if="busy"><span role="status">正在后台分析…</span><el-button size="small" @click="clearResult">取消</el-button></template>
+   <span v-else>单个文件最大 16 MiB · 不修改原始文件</span>
+  </div>
  </section>
 </template>
