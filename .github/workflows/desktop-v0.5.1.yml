@@ -1,0 +1,109 @@
+name: Desktop installers v0.5.1
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/desktop-v0.5.1.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: desktop-v0.5.1
+  cancel-in-progress: false
+jobs:
+  package:
+    name: ${{ matrix.label }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {label: macOS arm64, runner: macos-15, arch: arm64, os: mac, filename: macOS-arm64.dmg}
+          - {label: macOS Intel, runner: macos-15, arch: x64, os: mac, filename: macOS-x64.dmg}
+          - {label: Windows x64, runner: windows-2025, arch: x64, os: win, filename: Windows-x64-Setup.exe}
+    env:
+      INSTALLER: output/JSONL-Studio-0.5.1-${{ matrix.filename }}
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Test and build the application
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node -p 'require("./package.json").version')" = 0.5.1
+          npm ci
+          npm test
+          npm run build
+          node scripts/stage-desktop.mjs
+      - name: Install locked packaging tools
+        working-directory: scripts/desktop-tools
+        run: npm ci --no-audit --no-fund
+      - name: Build the native installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/desktop-tools/node_modules/electron-builder/cli.js \
+            --projectDir package-app --config "$PWD/scripts/desktop-builder.json" \
+            --${{ matrix.os }} --${{ matrix.arch }} --publish never
+          test -s "$INSTALLER"
+      - name: Mount and verify Mac app
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          arch='${{ matrix.arch }}'
+          if [[ "$arch" == 'x64' ]]; then arch=x86_64; fi
+          bash scripts/verify-desktop-mac.sh "$INSTALLER" "$arch"
+      - name: Test Windows installation and embedded icons
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/verify-desktop-win.ps1 -Installer $env:INSTALLER
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ matrix.filename }}
+          path: ${{ env.INSTALLER }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+  publish:
+    name: Publish verified installers
+    needs: package
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installer-*
+          merge-multiple: true
+          path: output
+      - name: Check assets and publish new prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          cd output
+          assets=(
+            JSONL-Studio-0.5.1-Windows-x64-Setup.exe
+            JSONL-Studio-0.5.1-macOS-arm64.dmg
+            JSONL-Studio-0.5.1-macOS-x64.dmg
+          )
+          for f in "${assets[@]}"; do test -s "$f"; done
+          sha256sum "${assets[@]}" > SHA256SUMS.txt
+          sha256sum --strict --check SHA256SUMS.txt
+          gh release create v0.5.1 "${assets[@]}" SHA256SUMS.txt \
+            --target "$SOURCE_SHA" --title 'JSONL Studio v0.5.1' \
+            --notes-file ../scripts/release-v051.zh-CN.md --prerelease
+          gh release view v0.5.1 --json url,isDraft,isPrerelease,assets

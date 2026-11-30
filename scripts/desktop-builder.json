@@ -1,0 +1,42 @@
+{
+  "appId": "org.jsonlstudio.reader",
+  "productName": "JSONL Studio",
+  "copyright": "JSONL Studio contributors",
+  "asar": false,
+  "directories": {
+    "output": "../output",
+    "buildResources": "brand-build"
+  },
+  "files": ["electron/**/*", "dist/**/*", "LICENSE"],
+  "npmRebuild": false,
+  "publish": null,
+  "mac": {
+    "target": ["dmg"],
+    "category": "public.app-category.developer-tools",
+    "icon": "jsonl-studio.png",
+    "identity": "-",
+    "hardenedRuntime": false,
+    "notarize": false,
+    "artifactName": "JSONL-Studio-${version}-macOS-${arch}.dmg"
+  },
+  "dmg": {
+    "sign": false,
+    "contents": [
+      {"x": 145, "y": 155, "type": "file"},
+      {"x": 425, "y": 155, "type": "link", "path": "/Applications"}
+    ]
+  },
+  "win": {
+    "target": ["nsis"],
+    "icon": "jsonl-studio.png",
+    "signExecutable": false,
+    "artifactName": "JSONL-Studio-${version}-Windows-${arch}-Setup.exe"
+  },
+  "nsis": {
+    "oneClick": false,
+    "perMachine": false,
+    "allowElevation": false,
+    "allowToChangeInstallationDirectory": true,
+    "runAfterFinish": false
+  }
+}

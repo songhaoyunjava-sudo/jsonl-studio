@@ -1,6 +1,6 @@
 {
   "name": "jsonl-studio",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "private": true,
   "type": "module",
   "main": "electron/main.cjs",
@@ -21,7 +21,5 @@
   },
   "optionalDependencies": {
     "electron": "43.8.13"
-  },
-  "license": "MIT",
-  "description": "Local-first JSONL reader and precision-preserving JSON workbench"
+  }
 }

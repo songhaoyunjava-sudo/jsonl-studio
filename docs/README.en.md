@@ -4,17 +4,20 @@
 
 A local-first JSONL reader and JSON workbench. Search large logs, inspect individual records, and format or compare JSON without writing a script. Files are processed locally and are never modified.
 
-[中文](../README.md) · [Desktop downloads](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.0) · [Contributing](../CONTRIBUTING.md)
+[中文](../README.md) · [Desktop downloads](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.1) · [Contributing](../CONTRIBUTING.md)
 
 ## Download
 
-The v0.5.0 desktop downloads are pre-release ZIPs. Choose **macOS arm64** for Apple silicon, **macOS x64** for Intel Macs, or **Windows x64**. Extract the whole archive before opening `JSONL Studio.app` or `JSONL Studio.exe`. macOS packages are not notarized, and the Windows package is unsigned. Verify the archive against `SHA256SUMS.txt` on the release page.
+Choose your installer on the [v0.5.1 prerelease page](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.1):
 
-> The screenshots show the current `main` branch using synthetic data. The light UI, new logo, empty startup, and Go to Line are source-only changes, not part of the v0.5.0 downloads.
+- **macOS arm64** (Apple silicon) or **macOS x64** (Intel): open the DMG and drag the app to Applications.
+- **Windows x64**: run `JSONL-Studio-0.5.1-Windows-x64-Setup.exe`.
+
+The Mac app is ad-hoc signed but not notarized, and Windows installers are unsigned. Verify downloads against `SHA256SUMS.txt` on the release page. The [v0.5.0 portable ZIPs](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.0) remain available. The screenshots below use synthetic data.
 
 ## Workflows
 
-1. **Read JSONL or NDJSON.** Open a file or use the folder sidebar, search its content, filter parsing errors, and inspect the selected record as a tree, formatted JSON, or raw text. Use Live Logs to follow appends. In `main`, Go to Line uses the physical line number, clears active filters on success, and pauses following so the selected record stays in view. Try line 172 in the [synthetic log](../examples/request-trace.ndjson).
+1. **Read JSONL or NDJSON.** Open a file or use the folder sidebar, search its content, filter parsing errors, and inspect the selected record as a tree, formatted JSON, or raw text. Use Live Logs to follow appends. Go to Line uses the physical line number, clears active filters on success, and pauses following so the selected record stays in view. Try line 172 in the [synthetic log](../examples/request-trace.ndjson).
 2. **Analyze JSON.** Open or paste a document, or send a JSONL record from the reader. Validate, format, minify, sort keys, or inspect values with JSON Pointer. The workbench preserves number literals, including long integers and high-precision decimals.
 3. **Compare JSON.** Paste or open two documents. Compare lists additions, removals, and changes by path; property order in an object does not count as a change.
 

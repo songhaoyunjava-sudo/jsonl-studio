@@ -7,26 +7,26 @@
 <p align="center">不用写脚本，在大文件里定位一条记录，读清楚并带走结果。</p>
 
 <p align="center">
-  <a href="https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.0">下载桌面版</a> ·
+  <a href="https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.1">下载桌面版</a> ·
   <a href="docs/README.en.md">English</a> ·
   <a href="CONTRIBUTING.md">参与贡献</a>
 </p>
 
 JSONL Studio 是一个本地运行的 JSONL 阅读器和 JSON 分析工具。它适合排查日志、检查 API 响应、阅读 AI 对话数据、比较两份 JSON。文件内容不会上传；原文件不会被修改。
 
-> **关于版本：** GitHub 提供的桌面安装包是 **v0.5.0 预发行版**。下方截图来自 `main` 分支，使用合成数据。新的浅色界面、Logo、空白启动和行号跳转已在源码中提供，尚未进入 v0.5.0 安装包。
+## 下载与安装
 
-## 下载与启动
+从 [v0.5.1 预发行版 → Assets](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.1) 下载对应的安装包：
 
-去 [v0.5.0 Releases → Assets](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.0) 下载与你电脑对应的 ZIP：
-
-| 系统 | 下载哪个包 | 如何启动 |
+| 系统 | 下载哪个包 | 如何安装 |
 | --- | --- | --- |
-| Apple 芯片 Mac（M 系列） | `JSONL-Studio-0.5.0-macOS-arm64.zip` | 解压后双击 `JSONL Studio.app` |
-| Intel Mac | `JSONL-Studio-0.5.0-macOS-x64.zip` | 解压后双击 `JSONL Studio.app` |
-| Windows x64 | `JSONL-Studio-0.5.0-Windows-x64.zip` | 解压整个文件夹，再双击 `JSONL Studio.exe` |
+| Apple 芯片 Mac（M 系列） | `JSONL-Studio-0.5.1-macOS-arm64.dmg` | 打开 DMG，将应用拖入「应用程序」 |
+| Intel Mac | `JSONL-Studio-0.5.1-macOS-x64.dmg` | 打开 DMG，将应用拖入「应用程序」 |
+| Windows x64 | `JSONL-Studio-0.5.1-Windows-x64-Setup.exe` | 运行安装程序，再从开始菜单打开 |
 
-Mac 包没有通过 Apple 公证，Windows 包没有签名，系统可能拦截。可用同一发布页的 `SHA256SUMS.txt` 核对下载文件。若组织策略不允许这类应用，请使用下方源码运行方式。
+Mac 版只有临时签名、未经 Apple 公证，Windows 安装包未签名，系统可能提示或拦截。用发布页的 `SHA256SUMS.txt` 核对下载文件；如果组织策略不允许安装，请使用下方源码运行方式。
+
+旧版 [v0.5.0 ZIP 便携包](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.0) 继续保留。下方功能截图使用合成数据。
 
 ## 使用说明
 
@@ -35,7 +35,7 @@ Mac 包没有通过 Apple 公证，Windows 包没有签名，系统可能拦截�
 打开或拖入 `.jsonl` 或 `.ndjson` 文件。左边是记录列表，右边是树形、格式化或原始内容；可以全文搜索、筛选解析异常，并导出筛选后的 JSONL。
 
 - **打开文件夹**：左侧只列出当前层的 JSONL、NDJSON 和 JSON 文件；点哪份才读哪份。切回 JSONL 时会恢复该文件的筛选和阅读位置。
-- **按原始行号跳转（`main`）**：在工具栏输入行号，点「跳转」。找到该行后，清除筛选并暂停日志跟随，定位到这一页；空白行不会被当成记录。
+- **按原始行号跳转**：在工具栏输入行号，点「跳转」。找到该行后，清除筛选并暂停日志跟随，定位到这一页；空白行不会被当成记录。
 - **跟随日志**：在「实时日志」里选择「跟随文件」。追加内容会增量索引；截断、轮转或检测到原文件改写时重建索引。暂停后可继续。
 
 试用 [合成日志](examples/request-trace.ndjson)：筛选「异常」可看到两处解析错误；在新版中跳到 **172** 行，可定位到一条 HTTP 504 记录。
