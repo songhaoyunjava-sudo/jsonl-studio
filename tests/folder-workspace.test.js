@@ -37,10 +37,10 @@ test('native folder lists without reading, only reads authorized tokens with siz
  assert.deepEqual(folder.entries.map(x=>x.name).sort(),['large.json','task.ndjson']);
  assert.deepEqual(Object.keys(folder.entries[0]).sort(),['id','name']);
  const sources=new fsSource.FileSources();
- const source=await sources.grant(path.join(root,'task.ndjson'),{directory:root});
+ const source=await sources.grant(path.join(folder.root,'task.ndjson'),{directory:folder.root});
  assert.deepEqual(await sources.read(source,0,original.length),original);
  await assert.rejects(sources.read({...source,id:'../outside.json'},0,1),/权限/);
- await assert.rejects(sources.grant(path.join(root,'large.json'),{directory:root}),/16 MiB/);
+ await assert.rejects(sources.grant(path.join(folder.root,'large.json'),{directory:folder.root}),/16 MiB/);
  await fs.unlink(path.join(root,'task.ndjson'));
  await assert.rejects(sources.read(source,0,original.length));
 });
@@ -52,7 +52,7 @@ test('native folder excludes symlinks and refuses files replaced by a symlink',{
  const folder=await native.listFolder(root);
  assert.equal(folder.entries.length,1);
  const sources=new fsSource.FileSources();
- const source=await sources.grant(path.join(root,'source.json'),{directory:root});
+ const source=await sources.grant(path.join(folder.root,'source.json'),{directory:folder.root});
  await fs.unlink(path.join(root,'source.json'));
  await fs.symlink('initial.json',path.join(root,'source.json'));
  await assert.rejects(sources.read(source,0,2),/链接/);
