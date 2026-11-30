@@ -1,0 +1,10 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {parseLine,matches,readFile,MAX_FILE,MAX_LINE} from '../src/core.js';
+test('BOM, CRLF and Unicode',async()=>{const rows=await readFile(new File(['\uFEFF{"名字":"小林"}\r\n{"b":2}\r\n'],'a'));assert.equal(rows.length,2);assert.equal(JSON.parse(rows[0].raw).名字,'小林');assert.equal(rows[1].line,2);});
+test('blank lines preserve physical numbers',async()=>{const rows=await readFile(new File(['\n  \n{"ok":true}\n\nnull'],'a'));assert.deepEqual(rows.map(r=>r.line),[3,5]);});
+test('invalid record does not interrupt subsequent records',async()=>{const rows=await readFile(new File(['oops\n{}\n{"bad":}'],'a'));assert.deepEqual(rows.map(r=>r.valid),[false,true,false]);assert.ok(rows[0].error);});
+test('all JSON primitives supported',()=>{for(const s of ['null','42','true','"hi"','[]','{}'])assert.equal(parseLine(s,1).valid,true);});
+test('case insensitive content and status filtering',()=>{const good=parseLine('{"Name":"Alex"}',1),bad=parseLine('Alex!',2);assert.equal(matches(good,'aLEX','valid'),true);assert.equal(matches(bad,'alex','errors'),true);assert.equal(matches(good,'','errors'),false);assert.equal(matches(bad,'','valid'),false);});
+test('empty files and missing final newline',async()=>{assert.equal((await readFile(new File([],'a'))).length,0);assert.equal((await readFile(new File(['{}'],'a'))).length,1);});
+test('oversize file guard',async()=>{await assert.rejects(readFile({size:MAX_FILE+1}),/100 MiB/);});
+test('oversize line guard',()=>{assert.throws(()=>parseLine('a'.repeat(MAX_LINE+1),1),/2 MiB/);});
+test('streaming splits multibyte Unicode across chunks',async()=>{const bytes=new TextEncoder().encode('{"emoji":"🌿你好"}\n{}');const file={size:bytes.length,stream:()=>new ReadableStream({start(c){for(const byte of bytes)c.enqueue(new Uint8Array([byte]));c.close();}})};const rows=await readFile(file);assert.equal(JSON.parse(rows[0].raw).emoji,'🌿你好');assert.equal(rows.length,2);});

@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.tar.gz
+.openai/
+.env
+.env.*
+*.log
+*.zip
+coverage/

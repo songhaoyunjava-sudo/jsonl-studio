@@ -1,0 +1,27 @@
+{
+  "name": "jsonl-studio",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build --base ./",
+    "test": "node --test tests/*.test.js",
+    "desktop": "electron ."
+  },
+  "dependencies": {
+    "vue": "^3.5.0",
+    "element-plus": "^2.11.0",
+    "@element-plus/icons-vue": "^2.3.2"
+  },
+  "devDependencies": {
+    "vite": "^7.0.0",
+    "@vitejs/plugin-vue": "^6.0.0"
+  },
+  "optionalDependencies": {
+    "electron": "^39.0.0"
+  },
+  "license": "MIT",
+  "description": "Local-first JSONL reader and precision-preserving JSON workbench"
+}
