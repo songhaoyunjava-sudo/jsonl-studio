@@ -1,5 +1,6 @@
 // Index exactly one source as fixed-width byte ranges, not a table of decoded bodies.
 import {parseLine,summarize} from './core.js';
+import {hasRecordPath,previewRecordPath,recordPathSegments} from './record-path.js';
 
 export const FILE_LIMIT=2*1024**3;
 export const RECORD_LIMIT=2*1024**2;
@@ -243,18 +244,18 @@ export class ByteLineIndex {
   if(index<0)return undefined;
   return this.row(index,(start,end)=>this.read(this.source,start,end-start));
  }
- async pageRows(indexes){
+ async pageRows(indexes,segments=[]){
   const cursor=await this.cursor(),rows=[];
   for(const index of indexes){
    const row=await this.row(index,cursor);
-   try{rows.push(summarize(row));}
+   try{const summary=summarize(row);if(segments.length)summary.pathPreview=previewRecordPath(row.raw,segments);rows.push(summary);}
    catch{rows.push({...row,raw:undefined,preview:row.raw.slice(0,240),log:null,roles:''});}
   }
   return rows;
  }
- async ensureMatches(query,status,cancelled){
-  if(!this.cache||this.cache.query!==query||this.cache.status!==status)
-   this.cache={query,status,rows:new PackedMatches(),next:0};
+ async ensureMatches(query,status,path,segments,cancelled){
+  if(!this.cache||this.cache.query!==query||this.cache.status!==status||this.cache.path!==path)
+   this.cache={query,status,path,rows:new PackedMatches(),next:0};
   const c=this.cache;
   const cursor=await this.cursor();
   for(let index=c.next;index<this.count;index++){
@@ -263,13 +264,13 @@ export class ByteLineIndex {
     if(cancelled())throw Object.assign(new Error('搜索已替换'),{name:'AbortError'});
    }
    const flag=this.table.get(index,3);
-   if(status!=='all'&&(status==='valid')!==!!(flag&VALID)){c.next=index+1;continue;}
+   if((segments.length&&!(flag&VALID))||(status!=='all'&&(status==='valid')!==!!(flag&VALID))){c.next=index+1;continue;}
    const start=this.table.get(index,0),end=this.table.get(index,1);
-   // Very long rows only expose a preview, but search still checks their entire byte range.
    if(flag&TOO_LONG){
     if(await this.findInOversize(start,end,query))c.rows.add(index);
-   }else if(strip(decoder.decode(await cursor(start,end)),this.table.get(index,2)).toLocaleLowerCase().includes(query)){
-    c.rows.add(index);
+   }else{
+    const raw=strip(decoder.decode(await cursor(start,end)),this.table.get(index,2));
+    if((!query||raw.toLocaleLowerCase().includes(query))&&(!segments.length||hasRecordPath(raw,segments)))c.rows.add(index);
    }
    c.next=index+1;
   }
@@ -287,9 +288,10 @@ export class ByteLineIndex {
   }
   return false;
  }
- async page({query='',status='all',page=1,tail=false}={},cancelled){
+ async page({query='',status='all',path='',page=1,tail=false}={},cancelled){
   query=String(query).toLocaleLowerCase().slice(0,4096);
-  const matched=query?await this.ensureMatches(query,status,cancelled):null;
+  const segments=recordPathSegments(path);
+  const matched=query||segments.length?await this.ensureMatches(query,status,path,segments,cancelled):null;
   const count=matched?.length??(status==='valid'?this.valid:status==='errors'?this.count-this.valid:this.count);
   const last=Math.max(1,Math.ceil(count/PAGE_SIZE));
   page=tail?last:Math.min(Math.max(1,Math.trunc(page)||1),last);
@@ -303,11 +305,12 @@ export class ByteLineIndex {
     if(n++>=start)indexes.push(index);
    }
   }
-  return {count,page,rows:await this.pageRows(indexes)};
+  return {count,page,rows:await this.pageRows(indexes,segments)};
  }
- async export({query='',status='all'}={}){
+ async export({query='',status='all',path=''}={}){
   query=String(query).toLocaleLowerCase().slice(0,4096);
-  const matched=query?await this.ensureMatches(query,status):null;
+  const segments=recordPathSegments(path);
+  const matched=query||segments.length?await this.ensureMatches(query,status,path,segments):null;
   const count=matched?.length??this.count;
   const pieces=[],cursor=await this.cursor();let size=0,batch='';
   for(let n=0;n<count;n++){

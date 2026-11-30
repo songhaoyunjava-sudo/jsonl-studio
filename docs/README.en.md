@@ -13,11 +13,11 @@ Choose your installer on the [v0.5.1 prerelease page](https://github.com/songhao
 - **macOS arm64** (Apple silicon) or **macOS x64** (Intel): open the DMG and drag the app to Applications.
 - **Windows x64**: run `JSONL-Studio-0.5.1-Windows-x64-Setup.exe`.
 
-The Mac app is ad-hoc signed but not notarized, and Windows installers are unsigned. Verify downloads against `SHA256SUMS.txt` on the release page. The [v0.5.0 portable ZIPs](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.0) remain available. The screenshots below use synthetic data.
+The Mac app is ad-hoc signed but not notarized, and Windows installers are unsigned. Verify downloads against `SHA256SUMS.txt` on the release page. The [v0.5.0 portable ZIPs](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.0) remain available. Folder drill-down, clickable record navigation, and path filtering are in the current source, not in the v0.5.1 installers. The screenshots below use synthetic data.
 
 ## Workflows
 
-1. **Read JSONL or NDJSON.** Open a file or use the folder sidebar, search its content, filter parsing errors, and inspect the selected record as a tree, formatted JSON, or raw text. Use Live Logs to follow appends. Go to Line uses the physical line number, clears active filters on success, and pauses following so the selected record stays in view. Try line 172 in the [synthetic log](../examples/request-trace.ndjson).
+1. **Read JSONL or NDJSON.** Open a file or drill into a subfolder in the sidebar. Use the up and down controls or arrow keys to move across records and pages. Enter a JSON Pointer such as `/payload/id` to preview the value on matching rows only; details and export retain the full record. Clear the path to show all records. You can also search content or filter parsing errors. Use Live Logs to follow appends. Go to Line uses the physical line number, clears active filters on success, and pauses following so the selected record stays in view. Try line 172 in the [synthetic log](../examples/request-trace.ndjson).
 2. **Analyze JSON.** Open or paste a document, or send a JSONL record from the reader. Validate, format, minify, sort keys, or inspect values with JSON Pointer. The workbench preserves number literals, including long integers and high-precision decimals.
 3. **Compare JSON.** Paste or open two documents. Compare lists additions, removals, and changes by path; property order in an object does not count as a change.
 
@@ -27,7 +27,7 @@ The Mac app is ad-hoc signed but not notarized, and Windows installers are unsig
 
 ![Two JSON documents with a structural diff below](screenshots/compare.webp)
 
-JSONL supports files up to 2 GiB and 10 million nonblank records. The first full-text search may scan the file. A single analysis document supports up to 16 MiB, 100,000 nodes, and 128 levels; filtered JSONL exports are limited to 128 MiB. Folder browsing is nonrecursive. See the [large-file specification](../specs/004-large-files.md).
+JSONL supports files up to 2 GiB and 10 million nonblank records. The first full-text search may scan the file. A single analysis document supports up to 16 MiB, 100,000 nodes, and 128 levels; filtered JSONL exports are limited to 128 MiB. The sidebar lists one folder level at a time; opening a subfolder does not pre-read its files. See the [large-file specification](../specs/004-large-files.md).
 
 ## Run from source
 

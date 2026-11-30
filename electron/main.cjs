@@ -1,13 +1,13 @@
 const {app,BrowserWindow,session,dialog,ipcMain}=require('electron');
 const path=require('node:path');
-const {listFolder}=require('./folder.cjs');
+const {FolderWorkspace}=require('./folder.cjs');
 const {FileSources}=require('./file-source.cjs');
 const windows=new WeakMap();
 function owner(event){
  const win=BrowserWindow.fromWebContents(event.sender);
  if(!win||event.senderFrame!==event.sender.mainFrame)throw new Error('不允许的来源');
  let context=windows.get(event.sender);
- if(!context){context={sources:new FileSources(),folder:null};windows.set(event.sender,context);}
+ if(!context){context={sources:new FileSources(),folder:null,directoryRequest:0};windows.set(event.sender,context);}
  return {win,...context,context};
 }
 function createWindow(){
@@ -27,18 +27,27 @@ app.whenReady().then(()=>{
  ipcMain.handle('jsonl:read-range',(event,source,offset,length)=>owner(event).sources.read(source,offset,length));
  ipcMain.handle('jsonl:release-source',(event,id)=>owner(event).sources.release(id));
  ipcMain.handle('jsonl:open-directory',async(event)=>{
-  const {win,context}=owner(event);
+  const {win,context}=owner(event),request=++context.directoryRequest;
   const result=await dialog.showOpenDialog(win,{title:'打开文件夹',properties:['openDirectory']});
-  if(result.canceled)return null;
-  const folder=await listFolder(result.filePaths[0]);context.folder=folder;
-  return {name:folder.label,entries:folder.entries,truncated:folder.truncated};
+  if(result.canceled||request!==context.directoryRequest)return null;
+  const folder=await FolderWorkspace.open(result.filePaths[0]);
+  if(request!==context.directoryRequest)return null;
+  context.folder=folder;
+  return folder.snapshot();
  });
- ipcMain.handle('jsonl:close-directory',event=>{owner(event).context.folder=null;});
- ipcMain.handle('jsonl:grant-folder-file',async(event,id)=>{
+ ipcMain.handle('jsonl:close-directory',event=>{
+  const {context}=owner(event);context.directoryRequest++;context.folder=null;
+ });
+ ipcMain.handle('jsonl:navigate-directory',async(event,id)=>{
+  const {context,folder}=owner(event);
+  if(!folder)throw new Error('请先打开文件夹');
+  const result=await folder.navigate(id);
+  return context.folder===folder?result:null;
+ });
+ ipcMain.handle('jsonl:grant-folder-file',(event,id)=>{
   const {folder,sources}=owner(event);
-  const name=typeof id==='string'&&folder?.lookup.get(id);
-  if(!name)throw new Error('文件不在当前授权的文件夹中');
-  return sources.grant(path.join(folder.root,name),{directory:folder.root});
+  if(!folder)throw new Error('请先打开文件夹');
+  return folder.grantFile(id,sources);
  });
  session.defaultSession.setPermissionRequestHandler((_wc,_permission,callback)=>callback(false));
  createWindow();app.on('activate',()=>{if(!BrowserWindow.getAllWindows().length)createWindow();});

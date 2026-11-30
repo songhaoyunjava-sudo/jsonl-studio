@@ -1,6 +1,6 @@
 import {ByteLineIndex,blobSource} from './byte-index.js';
 
-let index=new ByteLineIndex(),filter={query:'',status:'all'},rangeId=0,opening=false;
+let index=new ByteLineIndex(),filter={query:'',status:'all',path:''},rangeId=0,opening=false;
 let running=false,latestQuery=0,latestDetail=0;
 const pendingRanges=new Map(),queue=[];
 function readSource({file,source}){
@@ -28,7 +28,7 @@ function reportError(error,data){
 async function dispatch(data){
  const {type,id}=data;
  if(type==='load'){
-  opening=true;filter={query:'',status:'all'};
+  opening=true;filter={query:'',status:'all',path:''};
   try{
    const result=await index.open(readSource(data),{
     progress:progress=>postMessage({type:'progress',progress}),
@@ -47,13 +47,13 @@ async function dispatch(data){
   const result=await index.pageForLine(data.line);
   if(id!==latestQuery)return;
   if(!result){postMessage({type:'jump-missing',id});return;}
-  filter={query:'',status:'all'};
+  filter={query:'',status:'all',path:''};
   postMessage({type:'page',id,jumpLine:data.line,...result});
  }else if(type==='query'){
   if(id!==latestQuery)return;
-  const {query='',status='all'}=data;
+  const {query='',status='all',path=''}=data;
   const result=await index.page(data,()=>id!==latestQuery);
-  if(id===latestQuery){filter={query,status};postMessage({type:'page',id,...result});}
+  if(id===latestQuery){filter={query,status,path};postMessage({type:'page',id,...result});}
  }else if(type==='detail'){
   if(id===latestDetail)await detail(data);
  }else if(type==='export'){

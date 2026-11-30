@@ -178,3 +178,33 @@ test('a line jump finds its unfiltered page by physical line, excluding blanks',
  assert.equal(await index.pageForLine(51),null);
  assert.equal(await index.pageForLine(202),null);
 });
+
+test('record paths combine with search and export while preview retains exact JSON literals',async()=>{
+ const idx=new ByteLineIndex({chunkSize:16});
+ const raw='{"data":{"items":[{"id":9007199254740993}]},"label":"keep"}\n{"data":{"items":[{"id":null}]},"label":"discard"}\n{"data":{"items":[{"other":5}]}}\n{broken\n{"a/b":{"~key":false}}\n';
+ await idx.open(input(raw));
+ assert.equal((await idx.page()).count,5);
+ const path='/data/items/0/id';
+ const result=await idx.page({path});
+ assert.deepEqual(result.rows.map(row=>[row.line,row.pathPreview]),[[1,'9007199254740993'],[2,'null']]);
+ assert.deepEqual((await idx.page({path,query:'KEEP'})).rows.map(row=>row.line),[1]);
+ assert.equal((await idx.page({path,status:'errors'})).count,0);
+ assert.equal((await idx.page({path:'/data/items/00/id'})).count,0);
+ assert.equal((await idx.page({path:'/data/items/length'})).count,0);
+ assert.equal((await idx.page({path:'/__proto__'})).count,0);
+ assert.equal((await idx.page({path:'/a~1b/~0key'})).rows[0].pathPreview,'false');
+ assert.equal(await (await idx.export({path,query:'KEEP'})).text(),raw.split('\n')[0]+'\n');
+ assert.equal((await idx.detail(1)).raw,raw.split('\n')[0]);
+ await assert.rejects(idx.page({path:'/a~2b'}),/JSON Pointer/);
+});
+
+test('an active path match updates when follow mode completes a previously invalid row',async()=>{
+ const idx=new ByteLineIndex({chunkSize:7});
+ const prefix='{"got":0}\n{"got":{"n":2}}\n{"got":';
+ await idx.open(input(prefix));
+ assert.equal((await idx.page({path:'/got'})).count,2);
+ await idx.update(input(prefix+'false}\n{"else":1}\n',{version:2}));
+ const result=await idx.page({path:'/got'});
+ assert.equal(result.count,3);
+ assert.equal(result.rows.at(-1).pathPreview,'false');
+});

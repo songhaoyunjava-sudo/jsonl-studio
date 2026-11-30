@@ -6,5 +6,6 @@ contextBridge.exposeInMainWorld('jsonlDesktop',Object.freeze({
  releaseSource:id=>ipcRenderer.invoke('jsonl:release-source',id),
  closeDirectory:()=>ipcRenderer.invoke('jsonl:close-directory'),
  openDirectory:()=>ipcRenderer.invoke('jsonl:open-directory'),
+ navigateDirectory:id=>ipcRenderer.invoke('jsonl:navigate-directory',id),
  grantFolderFile:id=>ipcRenderer.invoke('jsonl:grant-folder-file',id)
 }));
