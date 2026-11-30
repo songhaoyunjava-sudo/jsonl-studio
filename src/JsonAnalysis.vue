@@ -61,7 +61,7 @@ function diffDetail(node){if(!node)return '—';return formatJson(node,{indent:2
 
 <template>
  <section class="content analysis-workspace">
-  <div class="page-heading"><div><div class="eyebrow">JSON WORKBENCH</div><h1>JSON 分析<span>。</span></h1><p>检查结构、保留数字精度，或定位两份 JSON 的差异。</p></div>
+  <div class="page-heading"><div><h1>JSON 分析</h1><p>检查结构、保留数字精度，或定位两份 JSON 的差异。</p></div>
    <div class="analysis-actions"><input ref="fileInput" type="file" accept=".json,.txt,application/json" hidden @change="loadFile"><el-button @click="loadDemo">载入示例</el-button><el-button @click="fileInput.click()">打开 JSON</el-button></div>
   </div>
   <div class="analysis-switch mode-tabs" aria-label="分析模式">

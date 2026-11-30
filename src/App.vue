@@ -1,11 +1,94 @@
 <script setup>
-import {ref,computed,onMounted,onBeforeUnmount} from 'vue';
+import {ref,computed,nextTick,onMounted,onBeforeUnmount} from 'vue';
 import {ElMessage} from 'element-plus';
-import {FolderOpened,Search,Download,Document,CopyDocument,ArrowRight,Close,Check,Warning,Refresh,Files,Lock,Right} from '@element-plus/icons-vue';
+import {FolderOpened,Search,Download,Document,CopyDocument,Close,Check,Warning,Refresh,Files,Lock,Menu,List} from '@element-plus/icons-vue';
 import JsonNode from './JsonNode.vue';
 import JsonAnalysis from './JsonAnalysis.vue';
-const workspace=ref('reader'),analysisRecord=ref(null);
-function analyzeRecord(){if(selected.value){analysisRecord.value={raw:selected.value.raw,label:fileName.value+' · 第 '+selected.value.line+' 行'};workspace.value='analysis';}}
+import {browserDirectory,fileKind,preferredRow,sortEntries} from './folder-workspace.js';
+import {MAX_INPUT} from './json-analysis.js';
+import {MAX_FILE} from './core.js';
+const workspace=ref('reader'),analysisRecord=ref(null),explorerVisible=ref(false);
+const folder=ref(null),folderInput=ref(),activeFolderFile=ref(''),fileLoading=ref(''),folderOpening=ref(false),fileFilter=ref(''),shownFiles=ref(100);
+const folderStates=new Map();
+let folderOperation=0,directoryOperation=0,restoreLine,requestedLine;
+function switchWorkspace(value){workspace.value=value;explorerVisible.value=false;}
+function rememberFile(){
+ if(activeFolderFile.value&&fileKind(fileName.value)!=='json'&&fileName.value){
+  const line=requestedLine??selected.value?.line??restoreLine;
+  folderStates.set(activeFolderFile.value,{query:query.value,status:status.value,page:page.value,mode:mode.value,view:view.value,line});
+ }
+}
+function installFolder(result){
+ folderOperation++;fileLoading.value='';activeFolderFile.value='';folderStates.clear();folder.value=result;fileFilter.value='';shownFiles.value=100;
+}
+async function openFolder(){
+ if(folderOpening.value)return;
+ if(!window.jsonlDesktop?.openDirectory){folderInput.value.click();return;}
+ folderOpening.value=true;
+ const operation=++directoryOperation;
+ try{const result=await window.jsonlDesktop.openDirectory();if(result&&operation===directoryOperation)installFolder({...result,entries:sortEntries(result.entries)});}
+ catch(e){if(operation===directoryOperation)ElMessage.error('无法打开文件夹：'+e.message);}
+ finally{if(operation===directoryOperation)folderOpening.value=false;}
+}
+function selectDirectory(event){
+ const files=event.target.files;
+ if(files.length)installFolder(browserDirectory(files));
+ event.target.value='';
+}
+function openDemoFolder(){
+ const fixtures=[
+  ['desktop.jsonl',[
+   {level:'INFO',message:'退出请求已提交',request_id:'demo-01'},
+   {level:'ERROR',message:'等待进程退出超时',request_id:'demo-01'},
+   {level:'INFO',message:'收到退出结果',request_id:'demo-01'}
+  ].map(row=>JSON.stringify(row)).join('\n')],
+  ['runtime.ndjson',[
+   {level:'INFO',message:'开始停止进程',request_id:'demo-01'},
+   {level:'INFO',message:'重试成功，进程已退出',request_id:'demo-01'}
+  ].map(row=>JSON.stringify(row)).join('\n')],
+  ['payload.json','{"request_id":9223372036854775807,"result":"ok"}']
+ ];
+ installFolder({name:'示例文件夹',entries:sortEntries(fixtures.map(([name,raw])=>({id:name,name,file:new File([raw],name)})))});
+}
+function closeFolder(){
+ directoryOperation++;folderOpening.value=false;installFolder(null);window.jsonlDesktop?.closeDirectory?.().catch(()=>{});
+}
+async function openDocument(file,id=''){
+ if(!file)return;
+ const kind=fileKind(file.name);
+ if(kind!=='json'){
+  if(openFile(file,id)){switchWorkspace('reader');}
+  return;
+ }
+ const operation=++folderOperation;
+ try{
+  if(file.size>MAX_INPUT)throw new Error('单个 JSON 文件最大 2 MiB');
+  const raw=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
+  if(operation!==folderOperation)return;
+  rememberFile();stopWatch();clearTimeout(timer);worker?.terminate();worker=null;sequence++;detailSequence++;
+  fileName.value='';fileSize.value=0;loading.value=false;querying.value=false;rows.value=[];selected.value=null;
+  total.value=0;valid.value=0;count.value=0;page.value=1;restoreLine=undefined;requestedLine=undefined;
+  activeFolderFile.value=id;analysisRecord.value={raw,label:file.name};switchWorkspace('analysis');
+ }catch(e){if(operation===folderOperation)ElMessage.error('无法打开 JSON：'+e.message);}
+ finally{if(operation===folderOperation)fileLoading.value='';}
+}
+async function openFolderEntry(entry){
+ if(entry.id===activeFolderFile.value&&!fileLoading.value){
+  switchWorkspace(fileKind(entry.name)==='json'?'analysis':'reader');return;
+ }
+ fileLoading.value=entry.id;
+ const operation=++folderOperation;
+ try{
+  let file=entry.file;
+  if(!file){const result=await window.jsonlDesktop.readFolderFile(entry.id);file=new File([result.bytes],result.name,{lastModified:result.lastModified});}
+  if(operation===folderOperation)await openDocument(file,entry.id);
+ }catch(e){if(operation===folderOperation)ElMessage.error('无法打开 '+entry.name+'：'+e.message);}
+ finally{if(operation===folderOperation)fileLoading.value='';}
+}
+const visibleFolderFiles=computed(()=>{const needle=fileFilter.value.trim().toLocaleLowerCase();return (folder.value?.entries??[]).filter(entry=>entry.name.toLocaleLowerCase().includes(needle));});
+const currentFolderEntry=computed(()=>folder.value?.entries.find(entry=>entry.id===activeFolderFile.value));
+
+function analyzeRecord(){if(selected.value){analysisRecord.value={raw:selected.value.raw,label:fileName.value+' · 第 '+selected.value.line+' 行'};switchWorkspace('analysis');}}
 import {logInfo,conversationMessages,snapshotChanged} from './workflows.js';
 const fileInput=ref(),searchInput=ref(),fileName=ref(''),fileSize=ref(0),loading=ref(false),progress=ref(0),rows=ref([]),total=ref(0),valid=ref(0),count=ref(0),query=ref(''),status=ref('all'),page=ref(1),selected=ref(null),view=ref('tree'),dragging=ref(false),querying=ref(false);
 const mode=ref('logs'),following=ref(false),watchSource=ref(''),watchStatus=ref(''),refreshing=ref(false);
@@ -49,36 +132,96 @@ const errorCount=computed(()=>total.value-valid.value);
 function resetWorker(){worker?.terminate();worker=new Worker(new URL('./reader.worker.js',import.meta.url),{type:'module'});worker.onmessage=({data})=>{
  if(data.type==='progress')progress.value=data.progress;
  if(data.type==='loaded'){total.value=data.count;valid.value=data.valid;loading.value=false;refreshing.value=false;requestPage();}
- if(data.type==='page'&&data.id===sequence){rows.value=data.rows;count.value=data.count;page.value=data.page;querying.value=false;if(rows.value.length){const current=rows.value.find(r=>r.line===selected.value?.line);selectRow(following.value?rows.value.at(-1):current||rows.value[0]);}else selected.value=null;}
- if(data.type==='detail'&&data.id===detailSequence)selected.value=data.row;
+ if(data.type==='page'&&data.id===sequence){
+  rows.value=data.rows;count.value=data.count;page.value=data.page;querying.value=false;
+  const row=preferredRow(rows.value,restoreLine??selected.value?.line,following.value);
+  restoreLine=undefined;if(row)selectRow(row);else{selected.value=null;requestedLine=undefined;}
+ }
+ if(data.type==='detail'&&data.id===detailSequence){
+  selected.value=data.row;requestedLine=data.row?.line;
+  nextTick(()=>document.querySelector('.record-row.selected')?.scrollIntoView({block:'nearest',inline:'nearest'}));
+ }
  if(data.type==='error'){loading.value=false;querying.value=false;refreshing.value=false;following.value=false;watchStatus.value=watchSource.value?'跟随已停止：'+data.message:'';ElMessage.error(data.message);}
  if(data.type==='export'){const url=URL.createObjectURL(data.blob);const a=document.createElement('a');a.href=url;a.download=fileName.value.replace(/\.[^.]+$/,'')+'.filtered.jsonl';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
  };worker.onerror=()=>{loading.value=false;querying.value=false;ElMessage.error('读取失败，请重新打开文件');};}
-function openFile(file){if(!file)return;if(file.size>100*1024*1024){ElMessage.warning('MVP 最大支持 100 MiB 文件');return;}stopWatch();clearTimeout(timer);sequence++;detailSequence++;resetWorker();fileName.value=file.name;fileSize.value=file.size;loading.value=true;progress.value=0;rows.value=[];selected.value=null;total.value=0;valid.value=0;count.value=0;page.value=1;query.value='';status.value='all';worker.postMessage({type:'load',file});}
-function cancelLoad(){stopWatch();worker?.terminate();loading.value=false;fileName.value='';rows.value=[];selected.value=null;ElMessage.info('已取消读取');}
+function openFile(file,id=''){
+ folderOperation++;fileLoading.value='';
+ if(!file)return false;
+ if(file.size>MAX_FILE){ElMessage.warning('JSONL 最大支持 100 MiB');return false;}
+ rememberFile();const saved=id?folderStates.get(id):null;
+ stopWatch();clearTimeout(timer);sequence++;detailSequence++;resetWorker();
+ activeFolderFile.value=id;fileName.value=file.name;fileSize.value=file.size;loading.value=true;progress.value=0;rows.value=[];
+ selected.value=null;total.value=0;valid.value=0;count.value=0;
+ page.value=saved?.page??1;query.value=saved?.query??'';status.value=saved?.status??'all';
+ if(saved){mode.value=saved.mode;view.value=saved.view;}
+ restoreLine=saved?.line;requestedLine=undefined;
+ worker.postMessage({type:'load',file});return true;
+}
+function cancelLoad(){
+ folderOperation++;fileLoading.value='';stopWatch();worker?.terminate();worker=null;sequence++;detailSequence++;
+ loading.value=false;querying.value=false;fileName.value='';activeFolderFile.value='';rows.value=[];selected.value=null;
+ restoreLine=undefined;requestedLine=undefined;ElMessage.info('已取消读取');
+}
 function requestPage(){if(!worker||loading.value)return;detailSequence++;querying.value=true;worker.postMessage({type:'query',id:++sequence,query:query.value,status:status.value,page:page.value,tail:following.value});}
 function search(){clearTimeout(timer);page.value=1;querying.value=true;sequence++;timer=setTimeout(requestPage,180);}
 function setStatus(value){status.value=value;page.value=1;requestPage();}
-function selectRow(row){worker.postMessage({type:'detail',id:++detailSequence,line:row.line});}
-function dropped(event){dragging.value=false;openFile(event.dataTransfer.files[0]);}
+function selectRow(row){requestedLine=row.line;worker.postMessage({type:'detail',id:++detailSequence,line:row.line});}
+function dropped(event){dragging.value=false;openDocument(event.dataTransfer.files[0]);}
 async function copy(){try{await navigator.clipboard.writeText(view.value==='raw'?selected.value.raw:pretty.value);ElMessage.success('已复制当前记录');}catch{ElMessage.warning('复制权限不可用，请在原始视图中手动选择文本');}}
 function exportRows(){if(!querying.value)worker.postMessage({type:'export'});}
 function sample(){const items=Array.from({length:128},(_,i)=>JSON.stringify({id:`evt_${String(i+1).padStart(4,'0')}`,event:['page_view','button_click','purchase','session_start'][i%4],timestamp:`2026-11-11T09:${String(Math.floor(i/3)).padStart(2,'0')}:24Z`,user:{id:`usr_${1024+i%19}`,name:['林晓','Alex Chen','Maya Li','陈墨'][i%4],plan:i%3?'pro':'free'},properties:{page:['/dashboard','/workspace','/checkout'][i%3],duration_ms:120+i*37,device:'desktop',tags:['analytics','production']},success:i%7!==0}));items.splice(17,0,'{"id":"evt_invalid", "event": "purchase", }');items.splice(63,0,'{"id":"evt_invalid_2", "status": undefined}');openFile(new File([items.join('\n')],'product-events.jsonl',{type:'application/x-ndjson'}));}
-function keys(e){if(workspace.value!=='reader')return;if((e.ctrlKey||e.metaKey)&&e.key==='o'){e.preventDefault();fileInput.value.click();}if((e.ctrlKey||e.metaKey)&&e.key==='f'){e.preventDefault();searchInput.value?.focus();}if(['INPUT','TEXTAREA'].includes(document.activeElement.tagName))return;if(['ArrowDown','ArrowUp'].includes(e.key)&&rows.value.length){e.preventDefault();const index=rows.value.findIndex(r=>r.line===selected.value?.line);const next=index+(e.key==='ArrowDown'?1:-1);if(next>=0&&next<rows.value.length)selectRow(rows.value[next]);}}
+function keys(e){if(e.key==='Escape'&&explorerVisible.value){explorerVisible.value=false;return;}if((e.ctrlKey||e.metaKey)&&e.key==='o'){e.preventDefault();fileInput.value.click();return;}if(workspace.value!=='reader')return;if((e.ctrlKey||e.metaKey)&&e.key==='f'){e.preventDefault();searchInput.value?.focus();}if(['INPUT','TEXTAREA'].includes(document.activeElement.tagName))return;if(['ArrowDown','ArrowUp'].includes(e.key)&&rows.value.length){e.preventDefault();const index=rows.value.findIndex(r=>r.line===selected.value?.line);const next=index+(e.key==='ArrowDown'?1:-1);if(next>=0&&next<rows.value.length)selectRow(rows.value[next]);}}
 onMounted(()=>{window.addEventListener('keydown',keys);view.value='smart';sample();});onBeforeUnmount(()=>{stopWatch();worker?.terminate();window.removeEventListener('keydown',keys);clearTimeout(timer);});
 </script>
 <template>
-<div class="app-shell" @dragover.prevent="dragging=workspace==='reader'" @dragleave.self="dragging=false" @drop.prevent="workspace==='reader'&&dropped($event)">
-<input ref="fileInput" type="file" accept=".jsonl,.ndjson,.json,.txt" hidden @change="openFile($event.target.files[0]);$event.target.value=''">
-<aside class="sidebar"><a class="brand" href="#" @click.prevent><span class="brand-icon">{<i>·</i>}</span><span>JSONL<span class="brand-light"> Studio</span></span></a><div class="workspace-label">WORKSPACE <span>MVP</span></div><button class="workspace-nav" :class="{'nav-active':workspace==='reader'}" @click="workspace='reader'"><el-icon><Files/></el-icon>文件阅读器<span v-if="workspace==='reader'" class="nav-dot"></span></button><button class="workspace-nav" :class="{'nav-active':workspace==='analysis'}" @click="workspace='analysis'"><el-icon><Search/></el-icon>JSON 分析<span v-if="workspace==='analysis'" class="nav-dot"></span></button><div class="sidebar-section"><span>当前文件</span><button title="打开文件" @click="fileInput.click()">+</button></div><button class="file-nav" @click="searchInput?.focus()"><el-icon><Document/></el-icon><span>{{fileName||'尚未打开文件'}}<small>{{fileName?sizeLabel:'拖入文件开始'}}</small></span></button><div class="sidebar-bottom"><div class="privacy-icon"><el-icon><Lock/></el-icon></div><strong>你的数据，只在本地</strong><p>文件在当前设备解析。<br>不会上传到任何服务器。</p><div class="technology">Vue 3 · Element Plus <span>v0.3</span></div></div></aside>
-<main class="main"><header class="topbar"><div class="breadcrumb">工作空间 <span>/</span> <b>{{workspace==='reader'?'文件阅读器':'JSON 分析'}}</b></div><div class="local-badge"><i></i> LOCAL FIRST</div></header><JsonAnalysis v-show="workspace==='analysis'" :record="analysisRecord"/><section v-show="workspace==='reader'" class="content"><div class="page-heading"><div><div class="eyebrow">LESS NOISE. MORE SIGNAL.</div><h1>让每一行数据，清晰可读<span>。</span></h1><p>打开、检索、探索。专注于数据本身。</p></div><el-button type="primary" size="large" :icon="FolderOpened" @click="fileInput.click()">打开文件 <span class="shortcut">⌘ O</span></el-button></div>
-<div class="file-bar"><div class="file-symbol"><el-icon><Document/></el-icon></div><div class="file-info"><strong>{{fileName||'打开你的 JSONL 文件'}}</strong><span>{{fileName?sizeLabel+' · UTF-8 · JSON Lines':'支持 .jsonl / .ndjson，最大 100 MiB'}}</span></div><el-tag effect="plain" type="success" v-if="fileName&&!loading">本地文件</el-tag><button class="text-action" @click="sample" :disabled="loading"><el-icon><Refresh/></el-icon> 加载示例</button></div>
+<div class="app-shell" @dragover.prevent="dragging=Array.from($event.dataTransfer.types).includes('Files')" @dragleave.self="dragging=false" @drop.prevent="dropped($event)">
+<input ref="fileInput" type="file" accept=".jsonl,.ndjson,.json,.txt,.log" hidden @change="openDocument($event.target.files[0]);$event.target.value=''">
+<input ref="folderInput" type="file" webkitdirectory multiple hidden @change="selectDirectory">
+<button v-if="explorerVisible" class="explorer-backdrop" aria-label="关闭文件面板" @click="explorerVisible=false"></button>
+<aside id="workspace-sidebar" class="sidebar" :class="{'is-visible':explorerVisible}">
+ <button class="brand" @click="switchWorkspace('reader')" aria-label="JSONL Studio 文件阅读器"><span class="brand-icon" aria-hidden="true">{ }</span><span>JSONL<span class="brand-light"> Studio</span></span></button>
+ <div class="workspace-label">工作空间</div>
+ <button class="workspace-nav" :class="{'nav-active':workspace==='reader'}" :aria-current="workspace==='reader'?'page':undefined" @click="switchWorkspace('reader')"><el-icon><Files/></el-icon>文件阅读器<span v-if="workspace==='reader'" class="nav-dot"></span></button>
+ <button class="workspace-nav" :class="{'nav-active':workspace==='analysis'}" :aria-current="workspace==='analysis'?'page':undefined" @click="switchWorkspace('analysis')"><el-icon><List/></el-icon>JSON 分析<span v-if="workspace==='analysis'" class="nav-dot"></span></button>
+ <section class="explorer" aria-label="文件列表">
+  <div class="explorer-header"><span>文件夹</span><button v-if="folder" class="explorer-toggle" aria-label="关闭文件夹" title="关闭文件夹" @click="closeFolder"><el-icon><Close/></el-icon></button></div>
+  <button class="explorer-open" :disabled="folderOpening" @click="openFolder"><el-icon><FolderOpened/></el-icon>{{folder?'更换文件夹':'打开文件夹'}}</button>
+  <template v-if="folder">
+   <div class="explorer-folder" :title="folder.name"><b>{{folder.name}}</b><span>{{folder.entries.length}}{{folder.truncated?'+':''}}</span></div>
+   <p v-if="folder.truncated" class="explorer-empty">仅列出前 5,000 个匹配文件。</p>
+   <el-input v-if="folder.entries.length>8" class="explorer-filter" v-model="fileFilter" clearable placeholder="筛选文件名" aria-label="筛选文件名" @input="shownFiles=100"/>
+   <ul v-if="visibleFolderFiles.length" class="explorer-list">
+    <li v-for="entry in visibleFolderFiles.slice(0,shownFiles)" :key="entry.id">
+     <button class="explorer-row" :aria-current="entry.id===activeFolderFile?'true':undefined" :aria-busy="fileLoading===entry.id" @click="openFolderEntry(entry)">
+      <el-icon><Document/></el-icon><span class="explorer-name" :title="entry.name">{{entry.name}}</span><span class="explorer-badge">{{fileLoading===entry.id?'读取…':fileKind(entry.name)}}</span>
+     </button>
+    </li>
+    <li v-if="shownFiles<visibleFolderFiles.length"><button class="explorer-more" @click="shownFiles+=100">显示更多文件</button></li>
+   </ul>
+   <p v-else class="explorer-empty">{{folder.entries.length?'没有匹配的文件。':'当前层没有 JSON、JSONL 或 NDJSON 文件。'}}</p>
+  </template>
+  <div v-else class="explorer-empty">选择本地文件夹，点选文件即可阅读。<button class="explorer-more" @click="openDemoFolder">试用示例文件夹</button></div>
+ </section>
+ <div class="sidebar-bottom"><span><el-icon><Lock/></el-icon> 仅本机处理</span><span>v0.4</span></div>
+</aside>
+<main class="main">
+ <header class="topbar">
+  <button class="explorer-toggle mobile-explorer" aria-label="显示文件面板" aria-controls="workspace-sidebar" :aria-expanded="explorerVisible" @click="explorerVisible=!explorerVisible"><el-icon><Menu/></el-icon></button>
+  <div class="breadcrumb">工作空间 <span>/</span> <b>{{workspace==='reader'?'文件阅读器':'JSON 分析'}}</b><template v-if="workspace==='analysis'&&currentFolderEntry"><span>/</span><b class="header-file">{{currentFolderEntry.name}}</b></template></div>
+  <div class="desktop-actions"><el-button :icon="Document" @click="fileInput.click()">打开文件</el-button></div>
+ </header>
+ <JsonAnalysis v-show="workspace==='analysis'" :record="analysisRecord"/>
+ <section v-show="workspace==='reader'" class="content">
+ <div class="page-heading reader-heading">
+  <div class="file-info"><h1>{{fileName||'文件阅读器'}}</h1><span>{{fileName?sizeLabel+' · JSON Lines':'打开或拖入本地 JSONL 文件'}}</span></div>
+  <div class="page-tools"><el-button :icon="Refresh" @click="sample" :disabled="loading">加载示例</el-button></div>
+ </div>
 <div v-if="loading" class="loading-card"><h3>正在构建文件索引…</h3><el-progress :percentage="progress"/><el-button @click="cancelLoad">取消读取</el-button></div>
 <template v-else><div class="workflow-bar"><div class="mode-tabs"><button v-for="item in [{value:'logs',label:'实时日志'},{value:'ai',label:'AI 对话'},{value:'json',label:'通用 JSON'}]" :class="{active:mode===item.value}" @click="setMode(item.value)">{{item.label}}</button></div><div class="workflow-actions" v-if="mode==='logs'"><el-button @click="watchFile">选择跟随文件</el-button><el-button @click="liveDemo">运行日志演示</el-button></div><el-button v-if="mode==='ai'" @click="aiSample">加载 AI 对话示例</el-button></div><div v-if="watchSource" class="watch-banner"><i :class="{paused:!following}"></i><strong>{{watchSource==='demo'?'模拟日志':following?'正在跟随':'已暂停'}} · {{total}} 条</strong><span>{{watchStatus}}</span><el-button size="small" @click="toggleFollow">{{following?'暂停':'继续跟随'}}</el-button><el-button size="small" @click="stopWatch">停止</el-button></div><p class="workflow-hint" v-else>{{mode==='logs'?'普通打开为静态快照；选择跟随文件可每 2 秒检查更新。浏览器需支持文件访问，桌面版使用本地文件。':mode==='ai'?'识别 role/content、messages、message 封装和工具调用；无法识别的内容始终保留原始 JSON。':'共享搜索、分页与树形阅读。文件上限 100 MiB，不上传内容。'}}</p><div class="stats"><button @click="setStatus('all')" :class="{chosen:status==='all'}"><span class="stat-icon blue"><el-icon><Files/></el-icon></span><span><small>全部记录</small><strong>{{total.toLocaleString()}}</strong></span><span class="stat-note">records</span></button><button @click="setStatus('valid')" :class="{chosen:status==='valid'}"><span class="stat-icon green"><el-icon><Check/></el-icon></span><span><small>有效 JSON</small><strong>{{valid.toLocaleString()}}</strong></span><span class="stat-note">{{total?((valid/total)*100).toFixed(1):0}}%</span></button><button @click="setStatus('errors')" :class="{chosen:status==='errors'}"><span class="stat-icon orange"><el-icon><Warning/></el-icon></span><span><small>解析异常</small><strong>{{errorCount.toLocaleString()}}</strong></span><span class="stat-note">{{errorCount?'点击查看':'一切正常'}}</span></button></div>
 <div class="reader"><div class="toolbar"><el-input ref="searchInput" v-model="query" :prefix-icon="Search" placeholder="搜索任意字段或内容…" clearable @input="search" aria-label="搜索记录"/><div class="filters"><button v-for="item in [{value:'all',label:'全部'},{value:'valid',label:'有效'},{value:'errors',label:'异常'}]" :class="{active:status===item.value}" @click="setStatus(item.value)">{{item.label}}</button></div><el-button :icon="Download" :disabled="!count||querying" @click="exportRows">导出结果</el-button></div>
-<div class="reader-panels"><section class="records"><div class="panel-heading"><strong>记录列表 <span>{{count.toLocaleString()}}</span></strong><small>{{querying?'检索中…':'↑ ↓ 切换记录'}}</small></div><div class="table-head"><span>行号</span><span>内容预览</span><span>状态</span></div><div class="record-list" tabindex="0" aria-label="记录列表"><button v-for="row in rows" :key="row.line" class="record-row" :class="{selected:selected?.line===row.line,invalid:!row.valid}" @click="selectRow(row)"><span class="line-number">{{String(row.line).padStart(3,'0')}}</span><div><strong>{{!row.valid?'解析异常':mode==='logs'&&row.log?row.log.level:mode==='ai'&&row.roles?row.roles:row.kind}}</strong><p>{{mode==='logs'&&row.log?(row.log.timestamp+' '+row.log.message):row.preview}}</p></div><span class="status-dot" :class="{error:!row.valid}"></span></button><div v-if="!rows.length" class="empty"><el-icon><Search/></el-icon><h3>{{query||status!=='all'?'没有匹配的记录':'还没有记录'}}</h3><p>{{query||status!=='all'?'试试其他关键词或筛选条件':'拖入 JSONL 文件开始阅读'}}</p></div></div><div class="pagination"><span>每页 100 条</span><el-pagination size="small" layout="prev, pager, next" :total="count" :page-size="100" v-model:current-page="page" :pager-count="5" @current-change="requestPage"/></div></section>
+<div class="reader-panels"><section class="records"><div class="panel-heading"><strong>记录列表 <span>{{count.toLocaleString()}}</span></strong><small>{{querying?'检索中…':'↑ ↓ 切换记录'}}</small></div><div class="table-head"><span>行号</span><span>内容预览</span><span>状态</span></div><div class="record-list" tabindex="0" aria-label="记录列表"><button v-for="row in rows" :key="row.line" class="record-row" :class="{selected:selected?.line===row.line,invalid:!row.valid}" @click="selectRow(row)"><span class="line-number">{{String(row.line).padStart(3,'0')}}</span><div><strong>{{!row.valid?'解析异常':mode==='logs'&&row.log?row.log.level:mode==='ai'&&row.roles?row.roles:row.kind}}</strong><p>{{mode==='logs'&&row.log?(row.log.timestamp+' '+row.log.message):row.preview}}</p></div><span class="status-dot" :class="{error:!row.valid}"></span></button><div v-if="!rows.length" class="empty"><el-icon><Search/></el-icon><h3>{{query||status!=='all'?'没有匹配的记录':'还没有记录'}}</h3><p>{{query||status!=='all'?'试试其他关键词或筛选条件':'拖入 JSONL 文件开始阅读'}}</p></div></div><div class="pagination"><span>每页 100 条</span><el-pagination v-if="count>100" size="small" layout="prev, pager, next" :total="count" :page-size="100" v-model:current-page="page" :pager-count="5" @current-change="requestPage"/></div></section>
 <section class="detail"><div class="panel-heading"><strong>记录详情 <span v-if="selected">LINE {{selected.line}}</span></strong><div class="detail-actions"><el-button text :disabled="!selected" @click="analyzeRecord">分析此行</el-button><el-button text :icon="CopyDocument" :disabled="!selected" @click="copy">复制</el-button></div></div><div class="detail-tabs"><button v-for="tab in [{value:'smart',label:'场景视图'},{value:'tree',label:'树形视图'},{value:'pretty',label:'格式化'},{value:'raw',label:'原始内容'}]" :class="{active:view===tab.value}" @click="view=tab.value">{{tab.label}}</button><span v-if="selected?.valid" class="json-label">JSON</span></div><div class="detail-content"><template v-if="selected"><div v-if="!selected.valid" class="error-notice"><strong>此行不是有效的 JSON</strong><p>{{selected.error}}</p></div><div v-if="view==='smart'&&selected.valid&&mode==='ai'&&messages.length" class="conversation"><article v-for="(message,index) in messages" :key="index" class="message-card" :class="message.role"><header><strong>{{message.role}}</strong><span>{{message.name||message.toolCallId||('#'+(index+1))}}</span></header><section v-for="(part,partIndex) in message.parts" :key="partIndex"><small>{{part.label}}</small><pre>{{part.text}}</pre></section></article><p class="fallback-note">所有字段可在「原始内容」中查看。内容仅作文本呈现，不执行工具调用。</p></div><div v-else-if="view==='smart'&&selected.valid&&mode==='logs'&&log" class="log-card"><div class="log-meta"><el-tag :type="['ERROR','FATAL'].includes(log.level)?'danger':log.level==='WARN'?'warning':'info'">{{log.level}}</el-tag><time>{{log.timestamp||'未提供时间戳'}}</time></div><pre>{{log.message||'此记录没有 message / msg / event 字段'}}</pre><details><summary>完整记录</summary><pre>{{pretty}}</pre></details></div><div v-else-if="view==='smart'&&selected.valid"><p class="fallback-note">此记录没有可识别的{{mode==='ai'?'对话':'日志'}}结构，显示完整 JSON。</p><pre>{{pretty}}</pre></div><JsonNode v-else-if="view==='tree'&&selected.valid" :key="selected.line" :value="selectedValue" label=""/><pre v-else>{{view==='raw'?selected.raw:pretty}}</pre></template><div v-else class="empty"><el-icon><Document/></el-icon><h3>选择一条记录</h3><p>在这里查看完整的数据结构</p></div></div><div class="detail-footer"><span><i :class="{error:selected&&!selected.valid}"></i>{{selected?(selected.valid?'有效 JSON':'无效 JSON'):'等待选择'}}</span><span>{{selected?selected.raw.length.toLocaleString()+' 字符':'—'}}</span></div></section></div></div></template>
-<footer class="page-footer"><span><el-icon><Lock/></el-icon> 安全的本地解析 · 文件不会上传</span><span>为专注阅读而设计 <span class="footer-dot">·</span> JSONL Studio</span></footer></section></main>
+<footer class="page-footer"><span><el-icon><Lock/></el-icon> 安全的本地解析 · 文件不会上传</span><span>JSONL Studio</span></footer></section></main>
 <div v-if="dragging" class="drop-overlay" @dragleave.prevent="dragging=false"><div><el-icon><FolderOpened/></el-icon><h2>放下文件，开始探索</h2><p>JSONL / NDJSON · 最大 100 MiB</p></div></div>
 </div>
 </template>

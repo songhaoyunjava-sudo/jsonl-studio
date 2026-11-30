@@ -31,3 +31,7 @@ JSONL 上限 100 MiB，文件变化时会重读，并不是增量索引；单个
 欢迎提交 Issue 或 PR，见[贡献指南](CONTRIBUTING.md)。复现问题时，请提供版本、系统、操作步骤以及可公开的最小样例，不要附带生产日志、凭据或个人数据。
 
 源码以 [MIT License](LICENSE) 发布；第三方依赖各自适用其许可证。
+
+## v0.4 · 文件夹工作区
+
+打开文件夹后，侧栏列出当前层的 JSONL、NDJSON 和 JSON；点选才读取。切回 JSONL 会恢复搜索、筛选、页码和原始行号。内置「试用示例文件夹」可直接体验。界面按 [UI/UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) 的信息层级、阅读对比和键盘焦点原则重新整理。详见[文件夹工作区规格](specs/003-folder-workspace.md)。

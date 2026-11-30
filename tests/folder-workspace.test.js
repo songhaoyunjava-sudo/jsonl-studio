@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import os from 'node:os';
+import fs from 'node:fs/promises';
+import native from '../electron/folder.cjs';
+import {browserDirectory,fileKind,preferredRow} from '../src/folder-workspace.js';
+
+test('browser folder lists supported top-level names only, naturally sorted',()=>{
+ const file=(name,webkitRelativePath='logs/'+name)=>({name,webkitRelativePath});
+ const result=browserDirectory([file('log10.JSONL'),file('log2.jsonl'),file('doc.json'),file('note.txt'),file('ignored.ndjson','logs/sub/ignored.ndjson')]);
+ assert.equal(result.name,'logs');
+ assert.deepEqual(result.entries.map(x=>x.name),['doc.json','log2.jsonl','log10.JSONL']);
+ assert.equal(fileKind('abc'),null);
+ assert.equal(fileKind('a.NDJSON'),'ndjson');
+});
+test('preferred row restores line, falls back, or tails to newest',()=>{
+ const rows=[{line:7},{line:12},{line:19}];
+ assert.equal(preferredRow(rows,12),rows[1]);
+ assert.equal(preferredRow(rows,5),rows[0]);
+ assert.equal(preferredRow(rows,12,true),rows[2]);
+ assert.equal(preferredRow([],12),undefined);
+});
+test('native folder lists without reading, only reads authorized tokens with size limits',async(t)=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'jsonl-folder-'));
+ t.after(()=>fs.rm(root,{recursive:true,force:true}));
+ await fs.mkdir(path.join(root,'child'));
+ await fs.writeFile(path.join(root,'child','nested.json'),'{}');
+ await fs.mkdir(path.join(root,'directory.json'));
+ await fs.writeFile(path.join(root,'note.txt'),'skip');
+ const original=Buffer.from('{"id":9223372036854775807}\n','utf8');
+ await fs.writeFile(path.join(root,'task.ndjson'),original);
+ await fs.writeFile(path.join(root,'large.json'),Buffer.alloc(2*1024*1024+1));
+ const folder=await native.listFolder(root);
+ assert.deepEqual(folder.entries.map(x=>x.name).sort(),['large.json','task.ndjson']);
+ assert.deepEqual(Object.keys(folder.entries[0]).sort(),['id','name']);
+ const token=folder.entries.find(x=>x.name==='task.ndjson').id;
+ assert.deepEqual((await native.readFolderFile(folder,token)).bytes,original);
+ await assert.rejects(native.readFolderFile(folder,'../outside.json'),/授权/);
+ await assert.rejects(native.readFolderFile(folder,folder.entries.find(x=>x.name==='large.json').id),/2 MiB/);
+ await fs.unlink(path.join(root,'task.ndjson'));
+ await assert.rejects(native.readFolderFile(folder,token));
+});
+test('native folder excludes symlinks and refuses files replaced by a symlink',{skip:process.platform==='win32'},async(t)=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'jsonl-folder-link-'));
+ t.after(()=>fs.rm(root,{recursive:true,force:true}));
+ await fs.writeFile(path.join(root,'source.json'),'{}');
+ await fs.symlink('source.json',path.join(root,'initial.json'));
+ const folder=await native.listFolder(root);
+ assert.equal(folder.entries.length,1);
+ await fs.unlink(path.join(root,'source.json'));
+ await fs.symlink('initial.json',path.join(root,'source.json'));
+ await assert.rejects(native.readFolderFile(folder,folder.entries[0].id),/已变更/);
+});
