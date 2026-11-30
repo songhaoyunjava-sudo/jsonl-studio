@@ -1,0 +1,83 @@
+name: Package and publish desktop v0.4.0
+run-name: Desktop prerelease v0.4.0
+on:
+  push:
+    branches: [release/v0.4.0]
+    paths:
+      - '.github/workflows/release-v0.4.0.yml'
+      - 'scripts/package-desktop-v040.py'
+      - 'scripts/release-v040.zh-CN.md'
+permissions:
+  contents: read
+concurrency:
+  group: desktop-release-v0.4.0
+  cancel-in-progress: false
+jobs:
+  package:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - name: Check out release tooling
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          path: release
+      - name: Check out the exact public v0.4.0 app source
+        uses: actions/checkout@v7
+        with:
+          ref: '2e25008c26e7c5dda71dc0969a238e39bcf36c8a'
+          persist-credentials: false
+          path: app
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Test and build
+        working-directory: app
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+        run: |
+          npm ci
+          npm test
+          npm run build
+      - name: Package and verify all three platforms
+        run: python3 release/scripts/package-desktop-v040.py app output
+      - name: Stage ZIP files for publishing
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-v0.4.0
+          path: |
+            output/*.zip
+            output/SHA256SUMS.txt
+            release/scripts/release-v040.zh-CN.md
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 5
+  publish:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-v0.4.0
+          path: staged
+      - name: Verify staged assets and publish prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cd staged/output
+          sha256sum --strict --check SHA256SUMS.txt
+          mapfile -t assets < <(printf '%s\n' JSONL-Studio-0.4.0-*.zip)
+          test "${#assets[@]}" -eq 3
+          for asset in "${assets[@]}"; do test -s "$asset"; done
+          gh release create v0.4.0 "${assets[@]}" SHA256SUMS.txt \
+            --target 2e25008c26e7c5dda71dc0969a238e39bcf36c8a \
+            --title 'JSONL Studio v0.4.0' \
+            --notes-file ../release/scripts/release-v040.zh-CN.md \
+            --prerelease
+          gh release view v0.4.0 --json url,isDraft,isPrerelease,assets
