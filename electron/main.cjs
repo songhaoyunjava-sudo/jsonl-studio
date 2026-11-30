@@ -1,4 +1,4 @@
-const {app,BrowserWindow,session,dialog,ipcMain}=require('electron');
+const {app,BrowserWindow,session,dialog,ipcMain,clipboard}=require('electron');
 const path=require('node:path');
 const {FolderWorkspace}=require('./folder.cjs');
 const {FileSources}=require('./file-source.cjs');
@@ -17,6 +17,11 @@ function createWindow(){
  win.loadFile(path.join(__dirname,'../dist/index.html'));
 }
 app.whenReady().then(()=>{
+ ipcMain.handle('jsonl:copy-text',async(event,value)=>{
+  owner(event);
+  if(typeof value!=='string'||value.length>16*1024*1024)throw new Error('剪贴板文本无效或超过大小限制');
+  await clipboard.writeText(value);
+ });
  ipcMain.handle('jsonl:open-follow',async(event)=>{
   const {win,sources}=owner(event);
   const result=await dialog.showOpenDialog(win,{properties:['openFile'],filters:[{name:'JSON Lines',extensions:['jsonl','ndjson','log','txt']}]});

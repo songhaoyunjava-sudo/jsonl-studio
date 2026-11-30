@@ -123,15 +123,21 @@ async function select(action,payload){
 function locate(path){pointer.value=path;select('path',{path});}
 function locateNode(id){select('pick',{id});}
 watch(indent,()=>{if(picked.value)locate(picked.value.path);});
-async function copyText(value){
- try{await navigator.clipboard.writeText(value);ElMessage.success('已复制');}
- catch{ElMessage.warning('剪贴板不可用，请手动选择文本');}
+async function copyText(value,current=generation){
+ try{
+  if(window.jsonlDesktop?.copyText)await window.jsonlDesktop.copyText(value);
+  else await navigator.clipboard.writeText(value);
+  if(current===generation)ElMessage.success('已复制');
+ }catch{if(current===generation)ElMessage.warning('剪贴板不可用，请手动选择文本');}
 }
 async function copyFromWorker(action,payload){
  const current=generation;
  const pendingValue=request(action,payload);
  try{
-  if(navigator.clipboard?.write&&typeof ClipboardItem==='function'){
+  if(window.jsonlDesktop?.copyText){
+   const value=await pendingValue;
+   if(current===generation)await copyText(value,current);
+  }else if(navigator.clipboard?.write&&typeof ClipboardItem==='function'){
    // Pass worker output as a promise so Safari observes the original click activation.
    const blob=pendingValue.then(value=>new Blob([value],{type:'text/plain'}));
    blob.catch(()=>{});

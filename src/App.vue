@@ -287,7 +287,15 @@ function search(){if(loading.value||refreshing.value)return;clearTimeout(timer);
 function setStatus(value){if(loading.value||refreshing.value)return;status.value=value;page.value=1;requestPage();}
 function selectRow(row){requestedLine.value=row.line;worker?.postMessage({type:'detail',id:++detailSequence,line:row.line});}
 function dropped(event){dragging.value=false;openDocument(event.dataTransfer.files[0]);}
-async function copy(){try{await navigator.clipboard.writeText(view.value==='raw'?selected.value.raw:pretty.value);ElMessage.success('已复制当前记录');}catch{ElMessage.warning('复制权限不可用，请在原始视图中手动选择文本');}}
+async function copy(){
+ if(!selected.value)return;
+ const value=view.value==='raw'?selected.value.raw:pretty.value;
+ try{
+  if(window.jsonlDesktop?.copyText)await window.jsonlDesktop.copyText(value);
+  else await navigator.clipboard.writeText(value);
+  ElMessage.success('已复制当前记录');
+ }catch{ElMessage.warning('剪贴板不可用，请在原始视图中手动选择文本');}
+}
 function exportRows(){if(!querying.value&&!loading.value&&!refreshing.value)worker?.postMessage({type:'export'});}
 function keys(e){if(e.key==='Escape'&&explorerVisible.value){explorerVisible.value=false;return;}if((e.ctrlKey||e.metaKey)&&e.key==='o'){e.preventDefault();fileInput.value.click();return;}if(workspace.value!=='reader')return;if((e.ctrlKey||e.metaKey)&&e.key==='f'){e.preventDefault();searchInput.value?.focus();}}
 onMounted(()=>{window.addEventListener('keydown',keys);});onBeforeUnmount(()=>{disposeReader();window.removeEventListener('keydown',keys);clearTimeout(timer);});
