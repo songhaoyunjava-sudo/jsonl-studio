@@ -3,13 +3,16 @@ set -euo pipefail
 dmg=$1
 arch=$2
 mount_dir=$(mktemp -d)
+mount_dir=$(cd "$mount_dir" && pwd -P)
+attached=0
 cleanup() {
-  if mount | grep -Fq " on ${mount_dir} "; then hdiutil detach "$mount_dir" -quiet; fi
+  if [ "$attached" = 1 ]; then hdiutil detach "$mount_dir" -quiet; fi
   rmdir "$mount_dir"
 }
 trap cleanup EXIT
 hdiutil verify "$dmg"
 hdiutil attach "$dmg" -readonly -nobrowse -mountpoint "$mount_dir"
+attached=1
 test "$(readlink "$mount_dir/Applications")" = /Applications
 app="$mount_dir/JSONL Studio.app"
 contents="$app/Contents"

@@ -2,7 +2,7 @@ name: Desktop installers v0.5.1
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/desktop-v0.5.1.yml']
+    paths: ['.github/workflows/desktop-v0.5.1.yml', 'scripts/verify-desktop-mac.sh', 'scripts/verify-desktop-win.ps1']
   workflow_dispatch:
 permissions:
   contents: read
