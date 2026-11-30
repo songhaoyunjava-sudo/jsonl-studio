@@ -203,8 +203,6 @@
 .explorer-folder .explorer-parent { margin-inline-end: 2px; }
 .explorer-directory .el-icon:first-child { color: var(--accent-strong); }
 .explorer-directory .el-icon:last-child { margin-inline-start: auto; font-size: 13px; color: var(--muted); }
-.record-navigation { display: flex; align-items: center; gap: 5px; }
-.record-navigation button:disabled { opacity: .42; cursor: default; }
 .record-path { display: flex; flex: none; align-items: center; flex-wrap: wrap; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--line-soft); }
 .record-path label { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .record-path .el-input { flex: 1 1 100px; min-width: 64px; width: auto; font-family: var(--code); }

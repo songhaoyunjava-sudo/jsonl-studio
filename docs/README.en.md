@@ -17,7 +17,7 @@ The Mac app is ad-hoc signed but not notarized, and Windows installers are unsig
 
 ## Workflows
 
-1. **Read JSONL or NDJSON.** Open a file or drill into a subfolder in the sidebar. Use the up and down controls or arrow keys to move across records and pages. Enter a JSON Pointer such as `/payload/id` to preview the value on matching rows only; details and export retain the full record. Clear the path to show all records. You can also search content or filter parsing errors. Use Live Logs to follow appends. Go to Line uses the physical line number, clears active filters on success, and pauses following so the selected record stays in view. Try line 172 in the [synthetic log](../examples/request-trace.ndjson).
+1. **Read JSONL or NDJSON.** Open a file or drill into a subfolder in the sidebar. Select a row to see the full record. Enter a JSON Pointer such as `/payload/id` to preview the value on matching rows only; details and export retain the full record. Clear the path to show all records. You can also search content or filter parsing errors. Use Live Logs to follow appends. Go to Line uses the physical line number, clears active filters on success, and pauses following so the selected record stays in view. Try line 172 in the [synthetic log](../examples/request-trace.ndjson).
 2. **Analyze JSON.** Open or paste a document, or send a JSONL record from the reader. Validate, format, minify, sort keys, or inspect values with JSON Pointer. The workbench preserves number literals, including long integers and high-precision decimals.
 3. **Compare JSON.** Paste or open two documents. Compare lists additions, removals, and changes by path; property order in an object does not count as a change.
 

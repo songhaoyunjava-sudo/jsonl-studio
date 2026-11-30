@@ -1,7 +1,7 @@
 <script setup>
 import {ref,computed,nextTick,onMounted,onBeforeUnmount} from 'vue';
 import {ElMessage} from 'element-plus';
-import {FolderOpened,Search,Download,Document,CopyDocument,Close,Files,Lock,Menu,ArrowLeft,ArrowRight,ArrowUp,ArrowDown} from '@element-plus/icons-vue';
+import {FolderOpened,Search,Download,Document,CopyDocument,Close,Files,Lock,Menu,ArrowLeft,ArrowRight} from '@element-plus/icons-vue';
 import JsonNode from './JsonNode.vue';
 import JsonAnalysis from './JsonAnalysis.vue';
 import WorkspaceGlyph from './WorkspaceGlyph.vue';
@@ -188,21 +188,6 @@ const pretty=computed(()=>selected.value?.valid&&!largeRecord.value?JSON.stringi
 const sizeLabel=computed(()=>fileSize.value>=1024**3?(fileSize.value/1024**3).toFixed(2)+' GiB':fileSize.value>=1024**2?(fileSize.value/1024**2).toFixed(1)+' MiB':(fileSize.value/1024).toFixed(1)+' KiB');
 const errorCount=computed(()=>total.value-valid.value);
 const jumpLine=ref(''),pathInput=ref(''),activePath=ref('');
-let navigationEdge=null;
-const currentRow=computed(()=>rows.value.findIndex(row=>row.line===(requestedLine.value??selected.value?.line)));
-const canPrevious=computed(()=>!querying.value&&rows.value.length>0&&(currentRow.value>0||page.value>1));
-const canNext=computed(()=>!querying.value&&rows.value.length>0&&(currentRow.value<rows.value.length-1||page.value*100<count.value));
-function stepRecord(direction){
- if(!(direction<0?canPrevious.value:canNext.value))return false;
- if(following.value){following.value=false;watchStatus.value='已暂停跟随，正在查看记录';}
- const offset=currentRow.value+direction;
- if(rows.value[offset])selectRow(rows.value[offset]);
- else{
-  page.value+=direction;
-  requestPage(direction<0?'last':'first');
- }
- return true;
-}
 function applyRecordPath(value=pathInput.value){
  if(!fileName.value||loading.value||refreshing.value)return;
  const path=String(value);
@@ -246,12 +231,11 @@ function resetWorker(){
   }
   if(data.type==='page'&&data.id===sequence){
    if(data.jumpLine!=null){
-    query.value='';status.value='all';pathInput.value='';activePath.value='';navigationEdge=null;restoreLine=data.jumpLine;jumpLine.value='';
+    query.value='';status.value='all';pathInput.value='';activePath.value='';restoreLine=data.jumpLine;jumpLine.value='';
     if(following.value){following.value=false;watchStatus.value='已暂停跟随，正在查看指定行';}
    }
    rows.value=data.rows;count.value=data.count;page.value=data.page;querying.value=false;
-   const row=navigationEdge==='last'?rows.value.at(-1):navigationEdge==='first'?rows.value[0]:preferredRow(rows.value,restoreLine??selected.value?.line,following.value);
-   navigationEdge=null;
+   const row=preferredRow(rows.value,restoreLine??selected.value?.line,following.value);
    restoreLine=undefined;if(row)selectRow(row);else{selected.value=null;requestedLine.value=undefined;}
   }
   if(data.type==='detail'&&data.id===detailSequence){
@@ -261,7 +245,7 @@ function resetWorker(){
   if(data.type==='error'){
    const duringRead=['load','update'].includes(data.operation)||(data.operation==null&&(loading.value||refreshing.value));
    if(duringRead){loading.value=false;querying.value=false;refreshing.value=false;partialReady.value=false;}
-   if(!duringRead&&['query','jump'].includes(data.operation)&&data.id===sequence){querying.value=false;navigationEdge=null;}
+   if(!duringRead&&['query','jump'].includes(data.operation)&&data.id===sequence){querying.value=false;}
    if(data.operation==='update'&&following.value&&watchSource.value&&watchFailures<3&&/已变化|变更|改写|截短|NotReadable|ENOENT/i.test(data.message)){
     watchFailures++;previousSnapshot=null;watchStatus.value='文件读取期间发生变化，稍后重试…';return;
    }
@@ -281,7 +265,7 @@ function openFile(file,id='',source=null){
  activeFolderFile.value=id;fileName.value=input.name;fileSize.value=input.size;loading.value=true;partialReady.value=false;progress.value=0;rows.value=[];
  selected.value=null;total.value=0;valid.value=0;count.value=0;querying.value=false;jumpLine.value='';
  page.value=saved?.page??1;query.value=saved?.query??'';status.value=saved?.status??'all';
- pathInput.value=activePath.value=saved?.path??'';navigationEdge=null;
+ pathInput.value=activePath.value=saved?.path??'';
  if(saved){mode.value=saved.mode;view.value=saved.view;}
  restoreLine=saved?.line;requestedLine.value=undefined;
  worker.postMessage({type:'load',...(source?{source}:{file})});return true;
@@ -290,7 +274,7 @@ function cancelLoad(){
  folderOperation++;fileLoading.value='';disposeReader();clearReader();partialReady.value=false;activeFolderFile.value='';
  ElMessage.info('已取消读取');
 }
-function requestPage(edge=null){if(!worker||loading.value||refreshing.value)return;navigationEdge=typeof edge==='string'?edge:null;detailSequence++;querying.value=true;worker.postMessage({type:'query',id:++sequence,query:query.value,status:status.value,path:activePath.value,page:page.value,tail:following.value});}
+function requestPage(){if(!worker||loading.value||refreshing.value)return;detailSequence++;querying.value=true;worker.postMessage({type:'query',id:++sequence,query:query.value,status:status.value,path:activePath.value,page:page.value,tail:following.value});}
 function goToLine(){
  if(!worker||!fileName.value||loading.value||refreshing.value||querying.value)return;
  const input=String(jumpLine.value).trim();
@@ -305,7 +289,7 @@ function selectRow(row){requestedLine.value=row.line;worker?.postMessage({type:'
 function dropped(event){dragging.value=false;openDocument(event.dataTransfer.files[0]);}
 async function copy(){try{await navigator.clipboard.writeText(view.value==='raw'?selected.value.raw:pretty.value);ElMessage.success('已复制当前记录');}catch{ElMessage.warning('复制权限不可用，请在原始视图中手动选择文本');}}
 function exportRows(){if(!querying.value&&!loading.value&&!refreshing.value)worker?.postMessage({type:'export'});}
-function keys(e){if(e.key==='Escape'&&explorerVisible.value){explorerVisible.value=false;return;}if((e.ctrlKey||e.metaKey)&&e.key==='o'){e.preventDefault();fileInput.value.click();return;}if(workspace.value!=='reader')return;if((e.ctrlKey||e.metaKey)&&e.key==='f'){e.preventDefault();searchInput.value?.focus();}if(e.defaultPrevented||e.metaKey||e.ctrlKey||e.altKey||e.shiftKey||e.target?.closest?.('input,textarea,select,[contenteditable],.sidebar'))return;if(['ArrowDown','ArrowUp'].includes(e.key)&&stepRecord(e.key==='ArrowDown'?1:-1))e.preventDefault();}
+function keys(e){if(e.key==='Escape'&&explorerVisible.value){explorerVisible.value=false;return;}if((e.ctrlKey||e.metaKey)&&e.key==='o'){e.preventDefault();fileInput.value.click();return;}if(workspace.value!=='reader')return;if((e.ctrlKey||e.metaKey)&&e.key==='f'){e.preventDefault();searchInput.value?.focus();}}
 onMounted(()=>{window.addEventListener('keydown',keys);});onBeforeUnmount(()=>{disposeReader();window.removeEventListener('keydown',keys);clearTimeout(timer);});
 </script>
 <template>
@@ -366,11 +350,7 @@ onMounted(()=>{window.addEventListener('keydown',keys);});onBeforeUnmount(()=>{d
  <el-input v-model="jumpLine" aria-label="目标行号" placeholder="行号" inputmode="numeric" :maxlength="10" :disabled="loading||refreshing||querying"/>
  <el-button native-type="submit" title="按原始行号定位；成功时清除筛选并暂停跟随" :disabled="!jumpLine||loading||refreshing||querying">跳转</el-button>
 </form><el-button :icon="Download"  :disabled="!count||querying||loading||refreshing" @click="exportRows">导出结果</el-button></div>
-<div class="reader-panels"><section class="records"><div class="panel-heading"><strong>记录 <span v-if="fileName">{{count.toLocaleString()}}</span></strong><div v-if="fileName" class="record-navigation" role="group" aria-label="切换记录">
- <small v-if="querying" role="status">检索中…</small>
- <button type="button" class="explorer-toggle" aria-label="上一条记录" title="上一条记录（↑）" :disabled="!canPrevious" @click="stepRecord(-1)"><el-icon><ArrowUp/></el-icon></button>
- <button type="button" class="explorer-toggle" aria-label="下一条记录" title="下一条记录（↓）" :disabled="!canNext" @click="stepRecord(1)"><el-icon><ArrowDown/></el-icon></button>
-</div></div>
+<div class="reader-panels"><section class="records"><div class="panel-heading"><strong>记录 <span v-if="fileName">{{count.toLocaleString()}}</span></strong><small v-if="querying" role="status">检索中…</small></div>
 <form v-if="fileName" class="record-path" @submit.prevent="applyRecordPath()">
  <label for="record-path">字段路径</label><el-input id="record-path" v-model="pathInput" :placeholder="activePath?'例如 /payload/id':'全部 · 例如 /payload/id'" :maxlength="4096" :disabled="loading||refreshing"/>
  <el-button size="small" native-type="submit" :disabled="loading||refreshing||pathInput===activePath">筛选</el-button>
