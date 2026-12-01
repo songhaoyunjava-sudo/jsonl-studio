@@ -10,6 +10,7 @@ import {browserDirectory,fileKind,folderFileKey,preferredRow,sortEntries} from '
 import {recordPathSegments} from './record-path.js';
 import {MAX_INPUT} from './json-analysis.js';
 import {MAX_FILE} from './core.js';
+import {version as appVersion} from '../package.json';
 const workspace=ref('reader'),analysisRecord=ref(null),explorerVisible=ref(false);
 const projectUrl='https://github.com/songhaoyunjava-sudo/jsonl-studio';
 async function openProjectInfo(event){
@@ -410,7 +411,7 @@ onMounted(()=>{window.addEventListener('keydown',keys);window.addEventListener('
   </template>
   <p v-else class="explorer-caption">打开文件夹后，在这里切换文件。</p>
  </section>
- <div class="sidebar-bottom"><span><el-icon><Lock/></el-icon> 仅本机处理</span><span class="sidebar-version">V0.5</span></div>
+ <div class="sidebar-bottom"><span><el-icon><Lock/></el-icon> 仅本机处理</span><span class="sidebar-version">v{{appVersion}}</span></div>
 </aside>
 <div class="sidebar-splitter" role="separator" tabindex="0" aria-label="调整文件面板宽度" aria-controls="workspace-sidebar"
  aria-orientation="vertical" :aria-valuemin="SIDEBAR_MIN" :aria-valuemax="sidebarMax" :aria-valuenow="sidebarWidth"

@@ -1,0 +1,94 @@
+name: macOS installers v0.5.2
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/desktop-v0.5.2-mac.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: desktop-v0.5.2
+  cancel-in-progress: false
+jobs:
+  package:
+    name: macOS ${{ matrix.arch }}
+    runs-on: macos-15
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x64]
+    env:
+      INSTALLER: output/JSONL-Studio-0.5.2-macOS-${{ matrix.arch }}.dmg
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Test and build
+        run: |
+          set -euo pipefail
+          test "$(node -p 'require("./package.json").version')" = 0.5.2
+          npm ci
+          npm test
+          npm run build
+          node scripts/stage-desktop.mjs
+      - name: Install locked packaging tools
+        working-directory: scripts/desktop-tools
+        run: npm ci --no-audit --no-fund
+      - name: Build and verify DMG
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          node scripts/desktop-tools/node_modules/electron-builder/cli.js \
+            --projectDir package-app --config "$PWD/scripts/desktop-builder.json" \
+            --mac "--$ARCH" --publish never
+          test -s "$INSTALLER"
+          binary_arch="$ARCH"
+          if [[ "$ARCH" == x64 ]]; then binary_arch=x86_64; fi
+          bash scripts/verify-desktop-mac.sh "$INSTALLER" "$binary_arch"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-installer-${{ matrix.arch }}
+          path: ${{ env.INSTALLER }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+  publish:
+    name: Publish verified Mac installers
+    needs: package
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mac-installer-*
+          merge-multiple: true
+          path: output
+      - name: Publish Mac prerelease with checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          cd output
+          assets=(JSONL-Studio-0.5.2-macOS-arm64.dmg JSONL-Studio-0.5.2-macOS-x64.dmg)
+          for f in "${assets[@]}"; do test -s "$f"; done
+          sha256sum "${assets[@]}" > SHA256SUMS.txt
+          sha256sum --strict --check SHA256SUMS.txt
+          gh release create v0.5.2 "${assets[@]}" SHA256SUMS.txt \
+            --target "$SOURCE_SHA" --title 'JSONL Studio v0.5.2 · macOS' \
+            --notes-file ../scripts/release-v052.zh-CN.md --prerelease
+          gh release view v0.5.2 --json url,isDraft,isPrerelease,assets
