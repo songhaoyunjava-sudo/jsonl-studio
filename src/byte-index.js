@@ -30,10 +30,13 @@ class PackedMatches {
  constructor(){this.length=0;this.blocks=[];}
  add(index){const i=this.length++;(this.blocks[i>>>16]??=new Uint32Array(BLOCK))[i&0xffff]=index;}
  get(index){return this.blocks[index>>>16][index&0xffff];}
- trimFrom(row){
+ lowerBound(row){
   let lo=0,hi=this.length;
   while(lo<hi){const m=(lo+hi)>>>1;if(this.get(m)<row)lo=m+1;else hi=m;}
-  this.length=lo;this.blocks.length=Math.ceil(lo/BLOCK);
+  return lo;
+ }
+ trimFrom(row){
+  this.length=this.lowerBound(row);this.blocks.length=Math.ceil(this.length/BLOCK);
  }
 }
 function tooDeep(text) {
@@ -235,9 +238,17 @@ export class ByteLineIndex {
   if(error)return {line,raw:strip(text,line),valid:false,kind:'error',error,truncated:!!(flag&TOO_LONG)};
   return parseLine(text,line)??{line,raw:strip(text,line),valid:false,kind:'error',error:'文件内容已变化'};
  }
- async pageForLine(line){
+ async pageForLine(line,path='',cancelled){
   const index=this.indexOfLine(line);
-  return index<0?null:this.page({page:Math.floor(index/PAGE_SIZE)+1});
+  if(index<0)return null;
+  const segments=recordPathSegments(path);
+  if(!segments.length)return this.page({page:Math.floor(index/PAGE_SIZE)+1},cancelled);
+  const row=await this.detail(line);
+  if(!row?.valid||!hasRecordPath(row.raw,segments))return {filtered:true};
+  const matches=await this.ensureMatches('','all',path,segments,cancelled);
+  const position=matches.lowerBound(index);
+  if(position>=matches.length||matches.get(position)!==index)return {filtered:true};
+  return this.page({page:Math.floor(position/PAGE_SIZE)+1,path},cancelled);
  }
  async detail(line){
   const index=this.indexOfLine(line);
@@ -249,7 +260,7 @@ export class ByteLineIndex {
   for(const index of indexes){
    const row=await this.row(index,cursor);
    try{const summary=summarize(row);if(segments.length)summary.pathPreview=previewRecordPath(row.raw,segments);rows.push(summary);}
-   catch{rows.push({...row,raw:undefined,preview:row.raw.slice(0,240),log:null,roles:''});}
+   catch{rows.push({...row,raw:undefined,preview:row.raw.slice(0,240),log:null});}
   }
   return rows;
  }

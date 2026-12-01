@@ -1,4 +1,4 @@
-import {logInfo,conversationMessages} from './workflows.js';
+import {logInfo} from './workflows.js';
 export const MAX_FILE = 2 * 1024 * 1024 * 1024;
 export const MAX_LINE = 2 * 1024 * 1024;
 export function parseLine(raw, line) {
@@ -13,8 +13,8 @@ export function matches(row, query='', status='all') {
   return (status==='all'||(status==='valid'?row.valid:!row.valid)) && row.raw.toLocaleLowerCase().includes(query.toLocaleLowerCase());
 }
 export function summarize(row) {
-  let log=null,roles='';if(row.valid){const value=JSON.parse(row.raw);log=logInfo(value);roles=conversationMessages(value).map(m=>m.role).join(' → ');}
-  return {...row, raw:undefined, preview:row.raw.slice(0,240),log:log?{...log,message:log.message.slice(0,240)}:null,roles:roles.slice(0,200)};
+  const log=row.valid?logInfo(JSON.parse(row.raw)):null;
+  return {...row, raw:undefined, preview:row.raw.slice(0,240),log:log?{...log,message:log.message.slice(0,240)}:null};
 }
 export async function readFile(file, onProgress=()=>{}) {
   if(file.size>MAX_FILE) throw new Error('MVP 支持最大 100 MiB 文件');

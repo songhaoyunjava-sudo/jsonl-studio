@@ -50,6 +50,7 @@ test('native folder lists without reading, only reads authorized tokens with siz
  await assert.rejects(folder.grantFile(id('task.ndjson'),sources),/授权/);
  const childSource=await folder.grantFile(nested.entries[0].id,sources);
  assert.equal((await sources.read(childSource,0,2)).toString(),'{}');
+ assert.throws(()=>sources.describe(childSource.id),/未开启跟随/);
  const back=await folder.navigate(nested.trail.at(-2).id);
  const pick=name=>back.entries.find(e=>e.name===name).id;
  assert.deepEqual((await folder.navigate(pick('directory.json'))).entries,[]);
@@ -57,6 +58,8 @@ test('native folder lists without reading, only reads authorized tokens with siz
  const lookup=name=>folder.snapshot().entries.find(e=>e.name===name).id;
  const source=await folder.grantFile(lookup('task.ndjson'),sources);
  assert.deepEqual(await sources.read(source,0,original.length),original);
+ await fs.appendFile(path.join(root,'task.ndjson'),'{}\n');
+ assert.equal((await sources.describe(source.id)).size,original.length+3);
  await assert.rejects(sources.read({...source,id:'../outside.json'},0,1),/权限/);
  await assert.rejects(folder.grantFile(lookup('large.json'),sources),/16 MiB/);
  await fs.unlink(path.join(root,'task.ndjson'));

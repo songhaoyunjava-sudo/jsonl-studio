@@ -1,4 +1,4 @@
-const {app,BrowserWindow,session,dialog,ipcMain,clipboard}=require('electron');
+const {app,BrowserWindow,session,dialog,ipcMain,clipboard,shell}=require('electron');
 const path=require('node:path');
 const {FolderWorkspace}=require('./folder.cjs');
 const {FileSources}=require('./file-source.cjs');
@@ -17,6 +17,10 @@ function createWindow(){
  win.loadFile(path.join(__dirname,'../dist/index.html'));
 }
 app.whenReady().then(()=>{
+ ipcMain.handle('jsonl:open-project-info',async event=>{
+  owner(event);
+  await shell.openExternal('https://github.com/songhaoyunjava-sudo/jsonl-studio');
+ });
  ipcMain.handle('jsonl:copy-text',async(event,value)=>{
   owner(event);
   if(typeof value!=='string'||value.length>16*1024*1024)throw new Error('剪贴板文本无效或超过大小限制');
@@ -27,6 +31,13 @@ app.whenReady().then(()=>{
   const result=await dialog.showOpenDialog(win,{properties:['openFile'],filters:[{name:'JSON Lines',extensions:['jsonl','ndjson','log','txt']}]});
   if(result.canceled)return null;
   return sources.grant(result.filePaths[0],{follow:true});
+ });
+ ipcMain.handle('jsonl:open-document',async(event)=>{
+  const {win,sources}=owner(event);
+  const result=await dialog.showOpenDialog(win,{properties:['openFile'],filters:[{name:'JSON / JSON Lines',extensions:['json','jsonl','ndjson','log','txt']}]});
+  if(result.canceled)return null;
+  const file=result.filePaths[0];
+  return sources.grant(file,{follow:!/[.]json$/i.test(file)});
  });
  ipcMain.handle('jsonl:probe-source',(event,id)=>owner(event).sources.describe(id));
  ipcMain.handle('jsonl:read-range',(event,source,offset,length)=>owner(event).sources.read(source,offset,length));

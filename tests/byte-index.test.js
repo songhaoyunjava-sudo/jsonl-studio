@@ -179,6 +179,19 @@ test('a line jump finds its unfiltered page by physical line, excluding blanks',
  assert.equal(await index.pageForLine(202),null);
 });
 
+test('a line jump stays in the path-filtered list and rejects nonmatching rows',async()=>{
+ const index=new ByteLineIndex();
+ const lines=Array.from({length:206},(_,i)=>i%2===0?JSON.stringify({value:i}):'{}');
+ await index.open(input(lines.join('\n')));
+ const result=await index.pageForLine(201,'/value');
+ assert.equal(result.page,2);
+ assert.equal(result.count,103);
+ assert.equal(result.rows[0].line,201);
+ assert.equal(result.rows[0].pathPreview,'200');
+ assert.deepEqual(await index.pageForLine(202,'/value'),{filtered:true});
+ assert.equal(await index.pageForLine(207,'/value'),null);
+});
+
 test('record paths combine with search and export while preview retains exact JSON literals',async()=>{
  const idx=new ByteLineIndex({chunkSize:16});
  const raw='{"data":{"items":[{"id":9007199254740993}]},"label":"keep"}\n{"data":{"items":[{"id":null}]},"label":"discard"}\n{"data":{"items":[{"other":5}]}}\n{broken\n{"a/b":{"~key":false}}\n';

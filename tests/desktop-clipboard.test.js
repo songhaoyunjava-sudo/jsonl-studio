@@ -8,7 +8,7 @@ const entry = name => readFileSync(new URL('../electron/' + name, import.meta.ur
 
 test('desktop copy bridge writes plain text and rejects untrusted frames and invalid input', async () => {
   const handlers = new Map();
-  const writes = [];
+  const writes = [], opened = [];
   let bridge;
   let fail = false;
   let ready;
@@ -24,6 +24,7 @@ test('desktop copy bridge writes plain text and rejects untrusted frames and inv
     },
     session: {defaultSession: {setPermissionRequestHandler() {}}},
     ipcMain: {handle: (channel, handler) => handlers.set(channel, handler)},
+    shell: {async openExternal(url) { opened.push(url); }},
     clipboard: {async writeText(value) {
       await Promise.resolve();
       if (fail) throw new Error('clipboard offline');
@@ -46,6 +47,10 @@ test('desktop copy bridge writes plain text and rejects untrusted frames and inv
   ready();
   runInNewContext(entry('preload.cjs'), {require});
   const value = '{ "金额": 9007199254740993 }\n';
+  await bridge.openProjectInfo('https://example.invalid');
+  const openProjectInfo = handlers.get('jsonl:open-project-info');
+  await assert.rejects(openProjectInfo({sender, senderFrame: {}}, 'https://example.invalid'), /不允许的来源/);
+  assert.deepEqual(opened, ['https://github.com/songhaoyunjava-sudo/jsonl-studio']);
   await bridge.copyText(value);
   const copy = handlers.get('jsonl:copy-text');
   await assert.rejects(copy({sender, senderFrame: {}}, value), /不允许的来源/);

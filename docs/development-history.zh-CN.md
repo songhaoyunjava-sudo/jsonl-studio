@@ -1,4 +1,8 @@
-# JSONL Studio · Electron MVP
+# JSONL Studio · 开发历史
+
+当前功能、上限和运行方式请读 [项目介绍](../README.md)。以下保留早期 MVP 的记录，不代表当前行为。
+
+## Electron MVP
 
 一个本地优先的 JSONL 阅读器。Electron + Vue 3 + Element Plus。先写规格，再实现与测试，规格见 `../specs/001-mvp.md`。
 

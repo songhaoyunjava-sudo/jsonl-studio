@@ -11,11 +11,53 @@ import {recordPathSegments} from './record-path.js';
 import {MAX_INPUT} from './json-analysis.js';
 import {MAX_FILE} from './core.js';
 const workspace=ref('reader'),analysisRecord=ref(null),explorerVisible=ref(false);
+const projectUrl='https://github.com/songhaoyunjava-sudo/jsonl-studio';
+async function openProjectInfo(event){
+ if(!window.jsonlDesktop?.openProjectInfo)return;
+ event.preventDefault();
+ try{await window.jsonlDesktop.openProjectInfo();}
+ catch{ElMessage.warning('无法打开浏览器，请访问 '+projectUrl);}
+}
 const brandLogo=import.meta.env.BASE_URL+'brand/jsonl-studio.svg';
 const openShortcut=/Mac|iPhone|iPad/.test(navigator.platform)?'⌘ O':'Ctrl O';
 const folder=ref(null),folderInput=ref(),activeFolderFile=ref(''),fileLoading=ref(''),folderOpening=ref(false),fileFilter=ref(''),shownFiles=ref(100);
 const folderHeading=ref(),explorerList=ref(),navigating=ref('');
 const folderStates=new Map();
+const SIDEBAR_DEFAULT=222,SIDEBAR_MIN=190;
+const viewportWidth=ref(window.innerWidth),preferredSidebarWidth=ref(SIDEBAR_DEFAULT),sidebarResizing=ref(false);
+const sidebarMax=computed(()=>Math.max(SIDEBAR_DEFAULT,Math.min(Math.floor(viewportWidth.value*.55),viewportWidth.value-480)));
+const sidebarWidth=computed(()=>Math.min(preferredSidebarWidth.value,sidebarMax.value));
+let sidebarDrag=null;
+function updateViewport(){viewportWidth.value=window.innerWidth;}
+function setSidebarWidth(value){preferredSidebarWidth.value=Math.min(sidebarMax.value,Math.max(SIDEBAR_MIN,Math.round(value)));}
+function startSidebarResize(event){
+ if(!event.isPrimary||event.button!==0)return;
+ event.currentTarget.focus({preventScroll:true});
+ sidebarDrag={id:event.pointerId,x:event.clientX,width:sidebarWidth.value};
+ sidebarResizing.value=true;
+ window.addEventListener('pointermove',moveSidebarResize);
+ window.addEventListener('pointerup',stopSidebarResize);
+ window.addEventListener('pointercancel',stopSidebarResize);
+ window.addEventListener('blur',stopSidebarResize);
+ try{event.currentTarget.setPointerCapture(event.pointerId);}catch{}
+}
+function moveSidebarResize(event){
+ if(sidebarDrag?.id===event.pointerId)setSidebarWidth(sidebarDrag.width+event.clientX-sidebarDrag.x);
+}
+function stopSidebarResize(event){
+ if(!sidebarDrag||(event?.pointerId!=null&&sidebarDrag.id!==event.pointerId))return;
+ sidebarDrag=null;sidebarResizing.value=false;
+ window.removeEventListener('pointermove',moveSidebarResize);
+ window.removeEventListener('pointerup',stopSidebarResize);
+ window.removeEventListener('pointercancel',stopSidebarResize);
+ window.removeEventListener('blur',stopSidebarResize);
+}
+function resizeSidebarWithKey(event){
+ const values={ArrowLeft:sidebarWidth.value-24,ArrowRight:sidebarWidth.value+24,Home:SIDEBAR_MIN,End:sidebarMax.value,Enter:SIDEBAR_DEFAULT};
+ if(!Object.hasOwn(values,event.key))return;
+ event.preventDefault();setSidebarWidth(values[event.key]);
+}
+let pathRevision=0;
 let browserFolder=null;
 let folderOperation=0,directoryOperation=0,restoreLine;
 const requestedLine=ref();
@@ -23,7 +65,7 @@ function switchWorkspace(value){workspace.value=value;explorerVisible.value=fals
 function rememberFile(){
  if(activeFolderFile.value&&fileKind(fileName.value)!=='json'&&fileName.value){
   const line=requestedLine.value??selected.value?.line??restoreLine;
-  folderStates.set(activeFolderFile.value,{query:query.value,status:status.value,page:page.value,path:activePath.value,mode:mode.value,view:view.value,line});
+  folderStates.set(activeFolderFile.value,{query:query.value,status:status.value,page:page.value,pathRevision,view:view.value,line});
  }
 }
 function installFolder(result){
@@ -73,7 +115,7 @@ function disposeReader(){
  sequence++;detailSequence++;
 }
 function clearReader(){
- pathInput.value='';activePath.value='';fileName.value='';fileSize.value=0;loading.value=false;querying.value=false;rows.value=[];selected.value=null;
+ fileName.value='';fileSize.value=0;loading.value=false;querying.value=false;rows.value=[];selected.value=null;
  total.value=0;valid.value=0;count.value=0;page.value=1;restoreLine=undefined;requestedLine.value=undefined;
 }
 function openDocument(file,id='',source=null){
@@ -124,9 +166,28 @@ async function openFolderEntry(entry){
 const visibleFolderFiles=computed(()=>{const needle=fileFilter.value.trim().toLocaleLowerCase();return (folder.value?.entries??[]).filter(entry=>entry.name.toLocaleLowerCase().includes(needle));});
 const currentFolderEntry=computed(()=>folder.value?.entries.find(entry=>entry.kind==='file'&&entryKey(entry)===activeFolderFile.value));
 
+async function materializeJson(source){
+ const chunks=[];
+ for(let offset=0;offset<source.size;offset+=4*1024**2){
+  chunks.push(await native().readRange(source,offset,Math.min(4*1024**2,source.size-offset)));
+ }
+ return new File(chunks,source.name,{lastModified:source.lastModified});
+}
+async function chooseFile(){
+ if(!native()?.openDocument){fileInput.value.click();return;}
+ const operation=++folderOperation;fileLoading.value='';
+ let source;
+ try{
+  source=await native().openDocument();
+  if(!source||operation!==folderOperation)return;
+  const file=fileKind(source.name)==='json'?await materializeJson(source):null;
+  if(operation===folderOperation)openDocument(file,'',file?null:source);
+ }catch(error){if(operation===folderOperation)ElMessage.error('无法打开文件：'+error.message);}
+ finally{if(source&&activeNative?.id!==source.id)releaseNative(source);}
+}
 function analyzeRecord(){if(selected.value){analysisRecord.value={raw:selected.value.raw,label:fileName.value+' · 第 '+selected.value.line+' 行'};switchWorkspace('analysis');}}
 const fileInput=ref(),searchInput=ref(),fileName=ref(''),fileSize=ref(0),loading=ref(false),progress=ref(0),rows=ref([]),total=ref(0),valid=ref(0),count=ref(0),query=ref(''),status=ref('all'),page=ref(1),selected=ref(null),view=ref('tree'),dragging=ref(false),querying=ref(false);
-const partialReady=ref(false),mode=ref('logs'),following=ref(false),watchSource=ref(''),watchStatus=ref(''),refreshing=ref(false);
+const partialReady=ref(false),following=ref(false),watchSource=ref(''),watchStatus=ref(''),refreshing=ref(false);
 let worker,activeNative=null,sequence=0,detailSequence=0,timer,watchTimer,watchHandle,previousSnapshot,watchGeneration=0;
 function stopWatch(){clearInterval(watchTimer);watchGeneration++;watchFailures=0;watchHandle=null;following.value=false;watchSource.value='';watchStatus.value='';refreshing.value=false;}
 function snapshot(file,source=null){
@@ -168,20 +229,30 @@ async function watchFile(){
   else{[handle]=await window.showOpenFilePicker({multiple:false});file=await handle.getFile();}
   if(request!==watchChoice||operation!==folderOperation)return;
   if(!openFile(file,'',source))return;
-  mode.value='logs';watchHandle=handle;watchSource.value=source?'desktop':'browser';following.value=true;
+  startFollowing(file,source,handle);
+ }catch(error){if(error.name!=='AbortError')ElMessage.warning('无法跟随文件：'+error.message+'。可改用手动打开文件。');}
+ finally{if(source?.id&&activeNative?.id!==source.id)releaseNative(source);}
+}
+function startFollowing(file,source,handle){
+  watchHandle=handle;watchSource.value=source?'desktop':'browser';following.value=true;
   const cur=file??source;
   previousSnapshot={size:cur.size,lastModified:cur.lastModified,identity:cur.identity,revision:cur.revision};
   watchStatus.value='每 2 秒检查，追加内容增量索引';
   watchTimer=setInterval(pollWatch,2000);
- }catch(error){if(error.name!=='AbortError')ElMessage.warning('无法跟随文件：'+error.message+'。可改用手动打开文件。');}
- finally{if(source?.id&&activeNative?.id!==source.id)releaseNative(source);}
+  void pollWatch();
+  if(!refreshing.value)requestPage();
 }
-function toggleFollow(){
- following.value=!following.value;
- if(following.value){watchStatus.value='正在跟随最新记录';pollWatch();if(!refreshing.value)requestPage();}
- else watchStatus.value='已暂停，恢复时从上次索引位置继续';
+const choosingWatch=ref(false);
+async function setFollow(enabled){
+ if(choosingWatch.value)return;
+ if(!enabled){following.value=false;watchStatus.value='已暂停，开启后继续';return;}
+ if(watchSource.value){
+  following.value=true;watchStatus.value='正在跟随最新记录';void pollWatch();if(!refreshing.value)requestPage();return;
+ }
+ if(activeNative){startFollowing(null,activeNative);return;}
+ choosingWatch.value=true;
+ try{await watchFile();}finally{choosingWatch.value=false;}
 }
-function setMode(value){mode.value=value;}
 const largeRecord=computed(()=>(selected.value?.raw?.length??0)>256*1024);
 const selectedValue=computed(()=>{if(largeRecord.value)return null;try{return JSON.parse(selected.value?.raw)}catch{return null}});
 const pretty=computed(()=>selected.value?.valid&&!largeRecord.value?JSON.stringify(selectedValue.value,null,2):selected.value?.raw||'');
@@ -194,7 +265,7 @@ function applyRecordPath(value=pathInput.value){
  try{recordPathSegments(path);}catch(e){ElMessage.warning(e.message);return;}
  pathInput.value=path;
  if(path===activePath.value)return;
- clearTimeout(timer);activePath.value=path;page.value=1;requestPage();
+ clearTimeout(timer);activePath.value=path;pathRevision++;page.value=1;requestPage();
 }
 function resetWorker(){
  const instance=new Worker(new URL('./reader.worker.js',import.meta.url),{type:'module'});
@@ -227,11 +298,11 @@ function resetWorker(){
    requestPage();
   }
   if(data.type==='jump-missing'&&data.id===sequence){
-   querying.value=false;ElMessage.warning('该行为空白行，或行号已超出文件范围');return;
+   querying.value=false;ElMessage.warning(data.filtered?'该行不符合当前字段路径筛选':'该行为空白行，或行号已超出文件范围');return;
   }
   if(data.type==='page'&&data.id===sequence){
    if(data.jumpLine!=null){
-    query.value='';status.value='all';pathInput.value='';activePath.value='';restoreLine=data.jumpLine;jumpLine.value='';
+    query.value='';status.value='all';restoreLine=data.jumpLine;jumpLine.value='';
     if(following.value){following.value=false;watchStatus.value='已暂停跟随，正在查看指定行';}
    }
    rows.value=data.rows;count.value=data.count;page.value=data.page;querying.value=false;
@@ -264,10 +335,10 @@ function openFile(file,id='',source=null){
  disposeReader();activeNative=source;resetWorker();
  activeFolderFile.value=id;fileName.value=input.name;fileSize.value=input.size;loading.value=true;partialReady.value=false;progress.value=0;rows.value=[];
  selected.value=null;total.value=0;valid.value=0;count.value=0;querying.value=false;jumpLine.value='';
- page.value=saved?.page??1;query.value=saved?.query??'';status.value=saved?.status??'all';
- pathInput.value=activePath.value=saved?.path??'';
- if(saved){mode.value=saved.mode;view.value=saved.view;}
- restoreLine=saved?.line;requestedLine.value=undefined;
+ const samePath=saved?.pathRevision===pathRevision;
+ page.value=samePath?saved.page:1;query.value=saved?.query??'';status.value=saved?.status??'all';
+ if(saved)view.value=saved.view;
+ restoreLine=samePath?saved.line:undefined;requestedLine.value=undefined;
  worker.postMessage({type:'load',...(source?{source}:{file})});return true;
 }
 function cancelLoad(){
@@ -281,7 +352,7 @@ function goToLine(){
  const line=Number(input);
  if(!/^\d+$/.test(input)||!Number.isSafeInteger(line)||line<1){ElMessage.warning('请输入从 1 开始的文件行号');return;}
  clearTimeout(timer);detailSequence++;querying.value=true;
- worker.postMessage({type:'jump',id:++sequence,line});
+ worker.postMessage({type:'jump',id:++sequence,line,path:activePath.value});
 }
 function search(){if(loading.value||refreshing.value)return;clearTimeout(timer);page.value=1;querying.value=true;sequence++;timer=setTimeout(requestPage,180);}
 function setStatus(value){if(loading.value||refreshing.value)return;status.value=value;page.value=1;requestPage();}
@@ -297,11 +368,11 @@ async function copy(){
  }catch{ElMessage.warning('剪贴板不可用，请在原始视图中手动选择文本');}
 }
 function exportRows(){if(!querying.value&&!loading.value&&!refreshing.value)worker?.postMessage({type:'export'});}
-function keys(e){if(e.key==='Escape'&&explorerVisible.value){explorerVisible.value=false;return;}if((e.ctrlKey||e.metaKey)&&e.key==='o'){e.preventDefault();fileInput.value.click();return;}if(workspace.value!=='reader')return;if((e.ctrlKey||e.metaKey)&&e.key==='f'){e.preventDefault();searchInput.value?.focus();}}
-onMounted(()=>{window.addEventListener('keydown',keys);});onBeforeUnmount(()=>{disposeReader();window.removeEventListener('keydown',keys);clearTimeout(timer);});
+function keys(e){if(e.key==='Escape'&&explorerVisible.value){explorerVisible.value=false;return;}if((e.ctrlKey||e.metaKey)&&e.key==='o'){e.preventDefault();void chooseFile();return;}if(workspace.value!=='reader')return;if((e.ctrlKey||e.metaKey)&&e.key==='f'){e.preventDefault();searchInput.value?.focus();}}
+onMounted(()=>{window.addEventListener('keydown',keys);window.addEventListener('resize',updateViewport);});onBeforeUnmount(()=>{stopSidebarResize();disposeReader();window.removeEventListener('keydown',keys);window.removeEventListener('resize',updateViewport);clearTimeout(timer);});
 </script>
 <template>
-<div class="app-shell" @dragover.prevent="dragging=Array.from($event.dataTransfer.types).includes('Files')" @dragleave.self="dragging=false" @drop.prevent="dropped($event)">
+<div class="app-shell" :class="{'sidebar-resizing':sidebarResizing}" :style="{'--sidebar-width':sidebarWidth+'px'}" @dragover.prevent="dragging=Array.from($event.dataTransfer.types).includes('Files')" @dragleave.self="dragging=false" @drop.prevent="dropped($event)">
 <input ref="fileInput" type="file" accept=".jsonl,.ndjson,.json,.txt,.log" hidden @change="openDocument($event.target.files[0]);$event.target.value=''">
 <input ref="folderInput" type="file" webkitdirectory multiple hidden @change="selectDirectory">
 <button v-if="explorerVisible" class="explorer-backdrop" aria-label="关闭文件面板" @click="explorerVisible=false"></button>
@@ -341,31 +412,37 @@ onMounted(()=>{window.addEventListener('keydown',keys);});onBeforeUnmount(()=>{d
  </section>
  <div class="sidebar-bottom"><span><el-icon><Lock/></el-icon> 仅本机处理</span><span class="sidebar-version">V0.5</span></div>
 </aside>
+<div class="sidebar-splitter" role="separator" tabindex="0" aria-label="调整文件面板宽度" aria-controls="workspace-sidebar"
+ aria-orientation="vertical" :aria-valuemin="SIDEBAR_MIN" :aria-valuemax="sidebarMax" :aria-valuenow="sidebarWidth"
+ title="拖动调整宽度；双击恢复默认宽度"
+ @pointerdown="startSidebarResize" @lostpointercapture="stopSidebarResize" @dblclick="setSidebarWidth(SIDEBAR_DEFAULT)"
+ @keydown="resizeSidebarWithKey"></div>
 <main class="main">
  <header class="topbar">
   <button class="explorer-toggle mobile-explorer" aria-label="显示文件面板" aria-controls="workspace-sidebar" :aria-expanded="explorerVisible" @click="explorerVisible=!explorerVisible"><el-icon><Menu/></el-icon></button>
   <div class="breadcrumb"><span class="workbench-dot" aria-hidden="true"></span><b>本地工作区</b><template v-if="workspace==='analysis'&&currentFolderEntry"><span>/</span><b class="header-file">{{currentFolderEntry.name}}</b></template></div>
-  <div class="desktop-actions"><el-button type="primary" class="open-document" @click="fileInput.click()"><WorkspaceGlyph name="folder"/>打开文件 <kbd>{{openShortcut}}</kbd></el-button></div>
+  <div class="desktop-actions"><a class="explorer-toggle project-info" :href="projectUrl" target="_blank" rel="noopener noreferrer" aria-label="软件介绍，在浏览器打开 GitHub" title="软件介绍 · GitHub" @click="openProjectInfo"><span aria-hidden="true">?</span></a><el-button type="primary" class="open-document" @click="chooseFile"><WorkspaceGlyph name="folder"/>打开文件 <kbd>{{openShortcut}}</kbd></el-button></div>
  </header>
  <JsonAnalysis v-show="workspace==='analysis'" :record="analysisRecord"/>
  <section v-show="workspace==='reader'" class="content reader-workspace">
- <div class="page-heading reader-heading">
-  <div class="file-info"><h1>{{fileName||'文件阅读器'}}</h1><span>{{fileName?sizeLabel+' · JSON Lines':'阅读 JSONL 日志和 AI 对话'}}</span></div><span class="format-label">JSONL <i></i> NDJSON</span>
+ <div class="reader-heading">
+  <div v-if="fileName" class="file-info"><h1 :title="fileName">{{fileName}}</h1><span>{{sizeLabel}}</span></div>
+  <label class="follow-control"><span>跟随文件</span><el-switch :model-value="following" aria-label="跟随文件" :disabled="choosingWatch||loading" @change="setFollow"/></label>
  </div>
 <div v-if="loading" class="loading-card"><h3>{{partialReady?'可阅读首屏，仍在建立全文件索引…':'正在构建文件索引…'}}</h3><el-progress :percentage="progress"/><el-button @click="cancelLoad">取消读取</el-button></div>
-<div class="workflow-bar"><div class="mode-tabs" role="group" aria-label="阅读方式"><button v-for="item in [{value:'logs',label:'实时日志'},{value:'ai',label:'AI 对话'},{value:'json',label:'通用 JSON'}]" :class="{active:mode===item.value}" :aria-pressed="mode===item.value" @click="setMode(item.value)">{{item.label}}</button></div><div class="workflow-actions" v-if="mode==='logs'"><el-button text @click="watchFile"><span class="follow-icon" aria-hidden="true"></span>跟随文件</el-button></div></div><div v-if="watchSource" class="watch-banner"><i :class="{paused:!following}"></i><strong>{{following?'正在跟随':'已暂停'}} · {{total}} 条</strong><span>{{watchStatus}}</span><el-button size="small" @click="toggleFollow">{{following?'暂停':'继续跟随'}}</el-button><el-button size="small" @click="stopWatch">停止</el-button></div>
+<p v-if="watchSource && watchStatus" class="follow-status" role="status">{{watchStatus}}</p>
 <div class="reader"><div class="toolbar" :class="{'toolbar-idle':!fileName}"><span v-if="!fileName" class="toolbar-caption"><WorkspaceGlyph name="records"/>记录工作区</span><el-input ref="searchInput" v-model="query" :prefix-icon="Search" placeholder="搜索任意字段或内容…" :maxlength="4096" clearable :disabled="!fileName||loading||refreshing" @input="search" aria-label="搜索记录"/><div class="filters"><button v-for="item in [{value:'all',label:'全部'},{value:'valid',label:'有效'},{value:'errors',label:'异常'}]" :class="{active:status===item.value}" :aria-pressed="status===item.value" :disabled="!fileName||loading||refreshing" @click="setStatus(item.value)">{{item.label}}<span v-if="fileName&&!activePath&&!query" class="filter-count">{{(item.value==='all'?total:item.value==='valid'?valid:errorCount).toLocaleString()}}</span></button></div><form class="line-jump" v-if="fileName" @submit.prevent="goToLine">
  <el-input v-model="jumpLine" aria-label="目标行号" placeholder="行号" inputmode="numeric" :maxlength="10" :disabled="loading||refreshing||querying"/>
- <el-button native-type="submit" title="按原始行号定位；成功时清除筛选并暂停跟随" :disabled="!jumpLine||loading||refreshing||querying">跳转</el-button>
+ <el-button native-type="submit" title="按原始行号定位；保留字段路径，成功时重置文字和状态筛选并暂停跟随" :disabled="!jumpLine||loading||refreshing||querying">跳转</el-button>
 </form><el-button :icon="Download"  :disabled="!count||querying||loading||refreshing" @click="exportRows">导出结果</el-button></div>
 <div class="reader-panels"><section class="records"><div class="panel-heading"><strong>记录 <span v-if="fileName">{{count.toLocaleString()}}</span></strong><small v-if="querying" role="status">检索中…</small></div>
 <form v-if="fileName" class="record-path" @submit.prevent="applyRecordPath()">
  <label for="record-path">字段路径</label><el-input id="record-path" v-model="pathInput" :placeholder="activePath?'例如 /payload/id':'全部 · 例如 /payload/id'" :maxlength="4096" :disabled="loading||refreshing"/>
  <el-button size="small" native-type="submit" :disabled="loading||refreshing||pathInput===activePath">筛选</el-button>
- <el-button v-if="activePath" size="small" text :disabled="loading||refreshing" @click="applyRecordPath('')">全部</el-button>
+ <el-button v-if="activePath||pathInput" size="small" text :disabled="loading||refreshing" @click="applyRecordPath('')">清除</el-button>
 </form>
-<div class="table-head"><span>行号</span><span>{{activePath?'字段值预览':'内容预览'}}</span><span>状态</span></div><div class="record-list" tabindex="0" aria-label="记录列表"><button v-for="row in rows" :key="row.line" class="record-row" :class="{selected:selected?.line===row.line,invalid:!row.valid}" @click="selectRow(row)"><span class="line-number">{{String(row.line).padStart(3,'0')}}</span><div><strong>{{!row.valid?'解析异常':mode==='logs'&&row.log?.level?row.log.level:mode==='ai'&&row.roles?row.roles:row.kind}}</strong><p>{{row.pathPreview??(mode==='logs'&&row.log?(row.log.timestamp+' '+row.log.message):row.preview)}}</p></div><span class="status-dot" :class="{error:!row.valid}"></span></button><WorkspaceEmpty v-if="!rows.length" :icon="fileName?'records':'folder'" :title="loading?'正在读取…':query||activePath||status!=='all'?'没有匹配的记录':fileName?'没有可显示的记录':'拖入文件开始阅读'" :hint="loading?'首批记录就绪后会显示在这里':query||activePath||status!=='all'?'试试其他关键词或筛选条件':fileName?'':'也可以从本地打开 JSONL 或 NDJSON'">
- <button v-if="!fileName" class="empty-link" @click="fileInput.click()">选取文件</button>
+<div class="table-head"><span>行号</span><span>{{activePath?'字段值预览':'内容预览'}}</span><span>状态</span></div><div class="record-list" tabindex="0" aria-label="记录列表"><button v-for="row in rows" :key="row.line" class="record-row" :class="{selected:selected?.line===row.line,invalid:!row.valid}" @click="selectRow(row)"><span class="line-number">{{String(row.line).padStart(3,'0')}}</span><span class="record-preview">{{row.pathPreview??(row.log?.message?[row.log.timestamp,row.log.level,row.log.message].filter(Boolean).join(' '):row.preview)}}</span><span class="status-dot" :class="{error:!row.valid}" role="img" :aria-label="row.valid?'有效 JSON':'解析异常'" :title="row.valid?'有效 JSON':'解析异常'"></span></button><WorkspaceEmpty v-if="!rows.length" :icon="fileName?'records':'folder'" :title="loading?'正在读取…':query||activePath||status!=='all'?'没有匹配的记录':fileName?'没有可显示的记录':'拖入文件开始阅读'" :hint="loading?'首批记录就绪后会显示在这里':query||activePath||status!=='all'?'试试其他关键词或筛选条件':fileName?'':'也可以从本地打开 JSONL 或 NDJSON'">
+ <button v-if="!fileName" class="empty-link" @click="chooseFile">选取文件</button>
 </WorkspaceEmpty></div><div class="pagination"><span>{{fileName?'每页 100 条':'尚未打开文件'}}</span><el-pagination v-if="count>100&&!loading" size="small" :disabled="refreshing" layout="prev, pager, next" :total="count" :page-size="100" v-model:current-page="page" :pager-count="5" @current-change="requestPage"/></div></section>
 <section class="detail"><div class="panel-heading"><strong>记录详情 <span v-if="selected">LINE {{selected.line}}</span></strong><div v-if="selected" class="detail-actions"><el-button text @click="analyzeRecord">分析此行</el-button><el-button text :icon="CopyDocument" :disabled="!selected" @click="copy">复制</el-button></div></div><div class="detail-tabs" role="group" aria-label="记录显示方式"><button v-for="tab in [{value:'tree',label:'树形视图'},{value:'pretty',label:'格式化'},{value:'raw',label:'原始内容'}]" :class="{active:view===tab.value}" :aria-pressed="view===tab.value" :disabled="!selected" @click="view=tab.value">{{tab.label}}</button><span v-if="selected?.valid" class="json-label">JSON</span></div><div class="detail-content"><template v-if="selected"><div v-if="!selected.valid" class="error-notice"><strong>此行不是有效的 JSON</strong><p>{{selected.error}}</p></div><div v-if="largeRecord"><p class="fallback-note">此记录仅预览前 128 Ki 字符。点「分析此行」查看完整结构，或点「复制」复制原始内容。</p><pre>{{selected.raw.slice(0,128*1024)}}</pre></div><JsonNode v-else-if="view==='tree'&&selected.valid" :key="selected.line" :value="selectedValue" label=""/><pre v-else>{{view==='raw'?selected.raw:pretty}}</pre></template><WorkspaceEmpty v-else icon="output" title="记录详情会显示在这里" hint="打开文件后，选中一条记录。"/></div><div class="detail-footer"><span><i :class="{error:selected&&!selected.valid}"></i>{{selected?(selected.valid?'有效 JSON':'无效 JSON'):'等待选择'}}</span><span>{{selected?selected.raw.length.toLocaleString()+' 字符':'—'}}</span></div></section></div></div>
 </section></main>

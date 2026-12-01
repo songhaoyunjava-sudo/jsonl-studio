@@ -57,7 +57,7 @@ class FolderWorkspace{
   for(const part of trail)await checkDirectory(part.dir,part.identity);
   if(trail!==this.#trail)throw new Error('文件夹已切换，请重试');
   const directory=trail.at(-1).dir;
-  return sources.grant(path.join(directory,entry.name),{directory});
+  return sources.grant(path.join(directory,entry.name),{directory,follow:!/[.]json$/i.test(entry.name)});
  }
 }
 module.exports={FolderWorkspace};

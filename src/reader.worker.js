@@ -44,10 +44,11 @@ async function dispatch(data){
   postMessage({type:'loaded',...result});
  }else if(type==='jump'){
   if(id!==latestQuery)return;
-  const result=await index.pageForLine(data.line);
+  const path=data.path??'';
+  const result=await index.pageForLine(data.line,path,()=>id!==latestQuery);
   if(id!==latestQuery)return;
-  if(!result){postMessage({type:'jump-missing',id});return;}
-  filter={query:'',status:'all',path:''};
+  if(!result||result.filtered){postMessage({type:'jump-missing',id,filtered:!!result?.filtered});return;}
+  filter={query:'',status:'all',path};
   postMessage({type:'page',id,jumpLine:data.line,...result});
  }else if(type==='query'){
   if(id!==latestQuery)return;
