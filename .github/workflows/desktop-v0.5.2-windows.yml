@@ -1,0 +1,125 @@
+name: Windows installer v0.5.2
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/desktop-v0.5.2-windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: desktop-v0.5.2-windows
+  cancel-in-progress: false
+env:
+  RELEASE_TAG: v0.5.2
+  RELEASE_COMMIT: d021363f2b12be22de6bfec22d80f958f3d9e98c
+  INSTALLER: JSONL-Studio-0.5.2-Windows-x64-Setup.exe
+  CHECKSUM: SHA256SUMS-Windows-x64.txt
+jobs:
+  package:
+    name: Build and test Windows x64
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/v0.5.2
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Test and build the tagged application
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$RELEASE_COMMIT"
+          test "$(node -p 'require("./package.json").version')" = "${RELEASE_TAG#v}"
+          npm ci
+          npm test
+          npm run build
+          node scripts/stage-desktop.mjs
+      - name: Install locked packaging tools
+        working-directory: scripts/desktop-tools
+        run: npm ci --no-audit --no-fund
+      - name: Build the NSIS installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/desktop-tools/node_modules/electron-builder/cli.js \
+            --projectDir package-app --config "$PWD/scripts/desktop-builder.json" \
+            --win --x64 --publish never
+          test -s "output/$INSTALLER"
+      - name: Test Windows installation, architecture, version and icons
+        shell: pwsh
+        run: ./scripts/verify-desktop-win.ps1 -Installer "output/$env:INSTALLER"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64-installer-v0.5.2
+          path: output/${{ env.INSTALLER }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+  publish:
+    name: Add Windows installer to the existing prerelease
+    needs: package
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x64-installer-v0.5.2
+          path: output
+      - name: Add Windows assets without replacing Mac assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cd output
+          test -s "$INSTALLER"
+          sha256sum "$INSTALLER" > "$CHECKSUM"
+          sha256sum --strict --check "$CHECKSUM"
+          gh release view "$RELEASE_TAG" --json isDraft,isPrerelease,assets,body > release.json
+          jq -e --arg tag "$RELEASE_TAG" '
+            .isPrerelease and (.isDraft | not) and
+            ([.assets[].name] | index("JSONL-Studio-" + ($tag | ltrimstr("v")) + "-macOS-arm64.dmg") != null and
+              index("JSONL-Studio-" + ($tag | ltrimstr("v")) + "-macOS-x64.dmg") != null and
+              index("SHA256SUMS.txt") != null)
+          ' release.json > /dev/null
+          # Upload new assets only; on retry verify any already-published asset.
+          for asset in "$CHECKSUM" "$INSTALLER"; do
+            if jq -e --arg name "$asset" 'any(.assets[]; .name == $name)' release.json > /dev/null; then
+              gh release download "$RELEASE_TAG" --pattern "$asset" --output "$asset.published"
+              cmp "$asset" "$asset.published"
+            fi
+          done
+          for asset in "$CHECKSUM" "$INSTALLER"; do
+            if [ ! -f "$asset.published" ]; then
+              gh release upload "$RELEASE_TAG" "$asset"
+            fi
+          done
+          jq -r .body release.json > notes.md
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path('notes.md')
+          notes = path.read_text()
+          start = notes.find('本版只发布 macOS 安装包')
+          if start != -1:
+              end = notes.find('\n', start)
+              notes = notes[:start] + (notes[end:] if end != -1 else '')
+          windows = '''## Windows x64 安装
+
+          运行 `JSONL-Studio-0.5.2-Windows-x64-Setup.exe`，再从开始菜单打开。可用 `SHA256SUMS-Windows-x64.txt` 核对安装包。安装包未签名，系统可能提示或拦截。
+
+          [中英文使用说明和功能截图](https://github.com/songhaoyunjava-sudo/jsonl-studio#使用说明)'''
+          if '## Windows x64 安装' not in notes:
+              notes = notes.rstrip() + '\n\n' + windows + '\n'
+          path.write_text(notes)
+          PY
+          gh release edit "$RELEASE_TAG" --title 'JSONL Studio v0.5.2 · macOS / Windows' --notes-file notes.md
+          gh release view "$RELEASE_TAG" --json url,isDraft,isPrerelease,assets
