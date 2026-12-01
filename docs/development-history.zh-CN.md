@@ -1,6 +1,10 @@
 # JSONL Studio · 开发历史
 
-当前功能、上限和运行方式请读 [项目介绍](../README.md)。以下保留早期 MVP 的记录，不代表当前行为。
+当前功能、上限和运行方式请读 [项目介绍](../README.md)。以下区分当前版本与早期 MVP 记录。
+
+## v0.5.2 · macOS
+
+[macOS v0.5.2 发布页](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.2)提供 Apple 芯片和 Intel 两种 DMG。阅读器合并为单一视图，可跨文件保留字段路径，拖动文件侧栏，并用「跟随文件」开关查看追加记录。桌面复制使用原生剪贴板；右上角「？」打开项目页。Windows 安装包仍为 v0.5.1。
 
 ## Electron MVP
 

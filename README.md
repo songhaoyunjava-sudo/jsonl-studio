@@ -4,15 +4,15 @@
 
 <h1 align="center">JSONL Studio</h1>
 
-<p align="center">不用写脚本，在大文件里定位一条记录，读清楚并带走结果。</p>
+<p align="center">本地排查 JSONL 日志：搜索、筛选、定位原始行，再查看完整记录。</p>
 
 <p align="center">
-  <a href="https://github.com/songhaoyunjava-sudo/jsonl-studio/releases">下载桌面版</a> ·
+  <a href="https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.2">下载 macOS v0.5.2</a> ·
   <a href="docs/README.en.md">English</a> ·
   <a href="CONTRIBUTING.md">参与贡献</a>
 </p>
 
-JSONL Studio 是一个本地运行的 JSONL 阅读器和 JSON 分析工具。它适合排查日志、检查 API 响应、比较两份 JSON。文件内容不会上传；原文件不会被修改。
+JSONL Studio 是开源的 JSONL / NDJSON 阅读器和 JSON 分析工具。你可以在多个日志文件间切换，按字段快速看值，也可以单独校验、格式化 API 响应或比较两份 JSON。文件在本机处理，不上传，也不修改原文件。
 
 ## 功能一览
 
@@ -23,15 +23,15 @@ JSONL Studio 是一个本地运行的 JSONL 阅读器和 JSON 分析工具。它
 
 ## 下载与安装
 
-从 [macOS v0.5.2](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.2) 或 [Windows v0.5.1](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.1) 预发行版的 Assets 下载对应安装包：
+**当前 macOS 预发行版为 v0.5.2。** Windows x64 仍为 v0.5.1。按设备选择安装包：
 
 | 系统 | 下载哪个包 | 如何安装 |
 | --- | --- | --- |
-| Apple 芯片 Mac（M 系列） | `JSONL-Studio-0.5.2-macOS-arm64.dmg` | 打开 DMG，将应用拖入「应用程序」 |
-| Intel Mac | `JSONL-Studio-0.5.2-macOS-x64.dmg` | 打开 DMG，将应用拖入「应用程序」 |
-| Windows x64 | `JSONL-Studio-0.5.1-Windows-x64-Setup.exe` | 运行安装程序，再从开始菜单打开 |
+| Apple 芯片 Mac（M 系列） | [下载 arm64 DMG](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/download/v0.5.2/JSONL-Studio-0.5.2-macOS-arm64.dmg) | 打开 DMG，将应用拖入「应用程序」 |
+| Intel Mac | [下载 x64 DMG](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/download/v0.5.2/JSONL-Studio-0.5.2-macOS-x64.dmg) | 打开 DMG，将应用拖入「应用程序」 |
+| Windows x64 | [下载 v0.5.1 EXE](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/download/v0.5.1/JSONL-Studio-0.5.1-Windows-x64-Setup.exe) | 运行安装程序，再从开始菜单打开 |
 
-Mac 版只有临时签名、未经 Apple 公证，Windows 安装包未签名，系统可能提示或拦截。用发布页的 `SHA256SUMS.txt` 核对下载文件；如果组织策略不允许安装，请使用下方源码运行方式。
+Mac 版只有临时签名、未经 Apple 公证，Windows 安装包未签名，系统可能提示或拦截。可在 [macOS 发布页](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.2) 或 [Windows 发布页](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.1) 下载 `SHA256SUMS.txt` 核对安装包。
 
 **下文和截图适用于 macOS v0.5.2 和当前源码。** Windows 仍为 v0.5.1，不包含可调目录侧栏、跨文件字段路径、单一跟随开关、原生剪贴板修复和右上角「？」等新改动。旧版 [v0.5.0 ZIP 便携包](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.0) 继续保留。下方功能截图使用合成数据。
 
@@ -48,7 +48,7 @@ Mac 版只有临时签名、未经 Apple 公证，Windows 安装包未签名，�
 - **字段路径筛选**：预览默认显示全部记录。输入 JSON Pointer（例如 `/http/status`）并点「筛选」，只保留包含该字段的有效记录，并在列表中预览字段值。右侧仍显示完整记录；导出保留完整原始行。切换文件也会保留路径，点「清除」才取消字段路径筛选。
 - **跟随日志**：打开日志后开启右上角的「跟随文件」。追加内容会增量索引；截断、轮转或检测到原文件改写时重建索引。关掉即暂停，再打开可继续。
 
-试用 [合成日志](examples/request-trace.ndjson)：先输入 `/http/status`，再跳到 **172** 行，可定位到一条 HTTP 504 记录。清除路径后选「异常」，可看到两处解析错误。
+试用 [合成日志](examples/request-trace.ndjson)：先搜索 `upstream timeout` 找到超时记录，再筛选 `/http/status`，就能在列表里看到状态码 **504**。点击第 **172** 行，可查看完整请求。字段路径按「字段是否存在」筛选，不是按值等于 504 筛选。
 
 ![JSONL 阅读器：文件侧栏、字段值预览、跟随文件开关和第 172 行详情](docs/screenshots/reader.webp)
 
@@ -73,8 +73,8 @@ Mac 版只有临时签名、未经 Apple 公证，Windows 安装包未签名，�
 | JSONL | 2 GiB、最多 1,000 万条非空记录；后台按块建索引，首次全文搜索仍需扫描 |
 | 单条 JSONL 记录 | 超过 2 MiB 会标为异常并仅显示预览，不影响后续记录 |
 | 筛选导出 | 单次最多 128 MiB |
-| JSON 分析 | 单文件最大 16 MiB；最多 100,000 个节点、128 层 |
-| 文件夹 | 按需进入子文件夹，只列当前层，不预读文件、不跨目录全文搜索 |
+| JSON 分析 | 单文件最大 16 MiB；粘贴文本最多 16 Mi 个 UTF-16 代码单元；最多 100,000 个节点、128 层 |
+| 文件夹 | 按需进入子文件夹，只列当前层；桌面端每层最多 5,000 个匹配项目，不预读文件、不跨目录全文搜索 |
 
 ## 从源码运行
 

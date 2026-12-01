@@ -10,6 +10,6 @@
 - 按层浏览文件夹，侧栏可拖宽，长文件名自动换行。
 - 字段路径筛选跨文件保留，列表直接显示内容或字段值，不再加 `object` 等类型标签。
 - 合并三个阅读模式，只保留「跟随文件」开关；关闭可暂停，再开启可继续。
-- 修复桌面版复制权限错误；右上角「？」在默认浏览器打开项目页。README 和功能截图也已更新。
+- 修复桌面版复制权限错误；右上角「？」在默认浏览器打开项目页。[使用说明和功能截图](https://github.com/songhaoyunjava-sudo/jsonl-studio#使用说明)可在项目主页查看。
 
 本版只发布 macOS 安装包，继续使用 Electron。[Windows x64 v0.5.1](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.1) 保留不变。
