@@ -12,4 +12,6 @@
 - 合并三个阅读模式，只保留「跟随文件」开关；关闭可暂停，再开启可继续。
 - 修复桌面版复制权限错误；右上角「？」在默认浏览器打开项目页。[使用说明和功能截图](https://github.com/songhaoyunjava-sudo/jsonl-studio#使用说明)可在项目主页查看。
 
-本版只发布 macOS 安装包，继续使用 Electron。[Windows x64 v0.5.1](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.1) 保留不变。
+## Windows x64 安装
+
+运行 `JSONL-Studio-0.5.2-Windows-x64-Setup.exe`，再从开始菜单打开。可用 `SHA256SUMS-Windows-x64.txt` 核对安装包。安装包未签名，系统可能提示或拦截。

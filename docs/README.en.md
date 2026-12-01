@@ -4,16 +4,16 @@
 
 An open-source JSONL and NDJSON reader for troubleshooting local logs. Search across a file, preview a specific field, and jump to the original line. The JSON workbench validates, formats, and compares documents. Files are processed on your device without uploading or modifying the originals.
 
-[中文](../README.md) · [Download macOS v0.5.2](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.2) · [Contributing](../CONTRIBUTING.md)
+[中文](../README.md) · [Download v0.5.2](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.2) · [Contributing](../CONTRIBUTING.md)
 
 ## Download
 
-**macOS v0.5.2 is the current Mac prerelease.** Windows x64 remains on v0.5.1.
+**v0.5.2 is the current prerelease for macOS and Windows x64.**
 
 - **[macOS v0.5.2](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.2)**: [Apple silicon DMG](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/download/v0.5.2/JSONL-Studio-0.5.2-macOS-arm64.dmg) or [Intel DMG](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/download/v0.5.2/JSONL-Studio-0.5.2-macOS-x64.dmg). Open the DMG and drag the app to Applications.
-- **[Windows x64 v0.5.1](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.1)**: [Download the EXE installer](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/download/v0.5.1/JSONL-Studio-0.5.1-Windows-x64-Setup.exe), run it, and open the app from Start.
+- **[Windows x64 v0.5.2](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.2)**: [Download the EXE installer](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/download/v0.5.2/JSONL-Studio-0.5.2-Windows-x64-Setup.exe), run it, and open the app from Start.
 
-The Mac app is ad-hoc signed but not notarized, and Windows installers are unsigned. Verify downloads against `SHA256SUMS.txt` on the release page. The [v0.5.0 portable ZIPs](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.0) remain available. **The guide and screenshots apply to macOS v0.5.2 and current source.** The Windows v0.5.1 installer does not include the resizable folder sidebar, persistent field-path filter, single Follow File switch, native clipboard fix, or GitHub help button. All screenshots use synthetic data.
+The Mac app is ad-hoc signed but not notarized, and Windows installers are unsigned. Verify downloads using `SHA256SUMS.txt` for macOS or `SHA256SUMS-Windows-x64.txt` for Windows on the release page. The [v0.5.0 portable ZIPs](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.0) remain available. **The guide applies to v0.5.2 on macOS and Windows.** Screenshots were taken on macOS with synthetic data.
 
 ## Workflows
 

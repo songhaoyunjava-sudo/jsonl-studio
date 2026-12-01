@@ -7,7 +7,7 @@
 <p align="center">本地排查 JSONL 日志：搜索、筛选、定位原始行，再查看完整记录。</p>
 
 <p align="center">
-  <a href="https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.2">下载 macOS v0.5.2</a> ·
+  <a href="https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.2">下载 v0.5.2</a> ·
   <a href="docs/README.en.md">English</a> ·
   <a href="CONTRIBUTING.md">参与贡献</a>
 </p>
@@ -23,17 +23,17 @@ JSONL Studio 是开源的 JSONL / NDJSON 阅读器和 JSON 分析工具。你可
 
 ## 下载与安装
 
-**当前 macOS 预发行版为 v0.5.2。** Windows x64 仍为 v0.5.1。按设备选择安装包：
+**当前预发行版为 v0.5.2。** 按设备选择安装包：
 
 | 系统 | 下载哪个包 | 如何安装 |
 | --- | --- | --- |
 | Apple 芯片 Mac（M 系列） | [下载 arm64 DMG](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/download/v0.5.2/JSONL-Studio-0.5.2-macOS-arm64.dmg) | 打开 DMG，将应用拖入「应用程序」 |
 | Intel Mac | [下载 x64 DMG](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/download/v0.5.2/JSONL-Studio-0.5.2-macOS-x64.dmg) | 打开 DMG，将应用拖入「应用程序」 |
-| Windows x64 | [下载 v0.5.1 EXE](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/download/v0.5.1/JSONL-Studio-0.5.1-Windows-x64-Setup.exe) | 运行安装程序，再从开始菜单打开 |
+| Windows x64 | [下载 v0.5.2 EXE](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/download/v0.5.2/JSONL-Studio-0.5.2-Windows-x64-Setup.exe) | 运行安装程序，再从开始菜单打开 |
 
-Mac 版只有临时签名、未经 Apple 公证，Windows 安装包未签名，系统可能提示或拦截。可在 [macOS 发布页](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.2) 或 [Windows 发布页](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.1) 下载 `SHA256SUMS.txt` 核对安装包。
+Mac 版只有临时签名、未经 Apple 公证，Windows 安装包未签名，系统可能提示或拦截。在 [v0.5.2 发布页](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.2) 核对安装包：Mac 使用 `SHA256SUMS.txt`，Windows 使用 `SHA256SUMS-Windows-x64.txt`。
 
-**下文和截图适用于 macOS v0.5.2 和当前源码。** Windows 仍为 v0.5.1，不包含可调目录侧栏、跨文件字段路径、单一跟随开关、原生剪贴板修复和右上角「？」等新改动。旧版 [v0.5.0 ZIP 便携包](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.0) 继续保留。下方功能截图使用合成数据。
+**下文适用于 macOS 和 Windows 的 v0.5.2。** 截图来自 macOS。旧版 [v0.5.0 ZIP 便携包](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.0) 继续保留。下方功能截图使用合成数据。
 
 ## 使用说明
 
