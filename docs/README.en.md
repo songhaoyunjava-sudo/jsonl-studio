@@ -4,16 +4,16 @@
 
 A local-first JSONL reader and JSON workbench. Search large logs, inspect individual records, and format or compare JSON without writing a script. Files are processed locally and are never modified.
 
-[中文](../README.md) · [Desktop downloads](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.1) · [Contributing](../CONTRIBUTING.md)
+[中文](../README.md) · [Desktop downloads](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases) · [Contributing](../CONTRIBUTING.md)
 
 ## Download
 
-Choose your installer on the [v0.5.1 prerelease page](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.1):
+Choose a prerelease installer:
 
-- **macOS arm64** (Apple silicon) or **macOS x64** (Intel): open the DMG and drag the app to Applications.
-- **Windows x64**: run `JSONL-Studio-0.5.1-Windows-x64-Setup.exe`.
+- **[macOS v0.5.2](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.2)**: choose arm64 for Apple silicon, or x64 for Intel; open the DMG and drag the app to Applications.
+- **[Windows x64 v0.5.1](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.1)**: run `JSONL-Studio-0.5.1-Windows-x64-Setup.exe`.
 
-The Mac app is ad-hoc signed but not notarized, and Windows installers are unsigned. Verify downloads against `SHA256SUMS.txt` on the release page. The [v0.5.0 portable ZIPs](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.0) remain available. **Source and installer builds differ.** The guide and screenshots show the current Mac-tested source. The resizable folder sidebar, persistent field-path filter, single Follow File switch, native clipboard fix, and GitHub help button are not in the older v0.5.1 installers. No new installer has been published. All screenshots use synthetic data.
+The Mac app is ad-hoc signed but not notarized, and Windows installers are unsigned. Verify downloads against `SHA256SUMS.txt` on the release page. The [v0.5.0 portable ZIPs](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.0) remain available. **The guide and screenshots apply to macOS v0.5.2 and current source.** The Windows v0.5.1 installer does not include the resizable folder sidebar, persistent field-path filter, single Follow File switch, native clipboard fix, or GitHub help button. All screenshots use synthetic data.
 
 ## Workflows
 

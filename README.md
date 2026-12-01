@@ -7,7 +7,7 @@
 <p align="center">不用写脚本，在大文件里定位一条记录，读清楚并带走结果。</p>
 
 <p align="center">
-  <a href="https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.1">下载桌面版</a> ·
+  <a href="https://github.com/songhaoyunjava-sudo/jsonl-studio/releases">下载桌面版</a> ·
   <a href="docs/README.en.md">English</a> ·
   <a href="CONTRIBUTING.md">参与贡献</a>
 </p>
@@ -23,17 +23,17 @@ JSONL Studio 是一个本地运行的 JSONL 阅读器和 JSON 分析工具。它
 
 ## 下载与安装
 
-从 [v0.5.1 预发行版 → Assets](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.1) 下载对应的安装包：
+从 [macOS v0.5.2](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.2) 或 [Windows v0.5.1](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.1) 预发行版的 Assets 下载对应安装包：
 
 | 系统 | 下载哪个包 | 如何安装 |
 | --- | --- | --- |
-| Apple 芯片 Mac（M 系列） | `JSONL-Studio-0.5.1-macOS-arm64.dmg` | 打开 DMG，将应用拖入「应用程序」 |
-| Intel Mac | `JSONL-Studio-0.5.1-macOS-x64.dmg` | 打开 DMG，将应用拖入「应用程序」 |
+| Apple 芯片 Mac（M 系列） | `JSONL-Studio-0.5.2-macOS-arm64.dmg` | 打开 DMG，将应用拖入「应用程序」 |
+| Intel Mac | `JSONL-Studio-0.5.2-macOS-x64.dmg` | 打开 DMG，将应用拖入「应用程序」 |
 | Windows x64 | `JSONL-Studio-0.5.1-Windows-x64-Setup.exe` | 运行安装程序，再从开始菜单打开 |
 
 Mac 版只有临时签名、未经 Apple 公证，Windows 安装包未签名，系统可能提示或拦截。用发布页的 `SHA256SUMS.txt` 核对下载文件；如果组织策略不允许安装，请使用下方源码运行方式。
 
-**源码版与安装包有区别。** 下文和截图展示当前在 Mac 验证的源码版。可调目录侧栏、跨文件保留字段路径、单一「跟随文件」开关、原生剪贴板修复和右上角「？」均未包含在旧的 v0.5.1 安装包中。当前优先迭代 macOS，没有发布新安装包。旧版 [v0.5.0 ZIP 便携包](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.0) 继续保留。下方功能截图使用合成数据。
+**下文和截图适用于 macOS v0.5.2 和当前源码。** Windows 仍为 v0.5.1，不包含可调目录侧栏、跨文件字段路径、单一跟随开关、原生剪贴板修复和右上角「？」等新改动。旧版 [v0.5.0 ZIP 便携包](https://github.com/songhaoyunjava-sudo/jsonl-studio/releases/tag/v0.5.0) 继续保留。下方功能截图使用合成数据。
 
 ## 使用说明
 
