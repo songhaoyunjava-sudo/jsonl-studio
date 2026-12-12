@@ -16,7 +16,7 @@ const document=shallowRef(null),result=shallowRef(null),error=ref(''),pointer=re
 const busy=ref(false),compact=ref(false),sorted=ref(false),revision=ref(0),openDiff=ref(new Set()),diffDetails=ref(new Map());
 const options=computed(()=>({compact:compact.value,sort:sorted.value,indent:indent.value}));
 let worker=null,generation=0,sequence=0,pickRequest=0,outputRequest=0;
-const pending=new Map();
+const pending=new Map(),diffPane=ref(),diffPageBusy=ref(false);
 function stopWorker(){
  generation++;
  worker?.terminate();worker=null;
@@ -25,7 +25,7 @@ function stopWorker(){
 }
 function clearPick(){pickRequest++;picked.value=null;nodeError.value='';}
 function clearResult(){
- stopWorker();busy.value=false;openDiff.value=new Set();diffDetails.value=new Map();document.value=null;
+ stopWorker();busy.value=false;diffPageBusy.value=false;openDiff.value=new Set();diffDetails.value=new Map();document.value=null;
  output.value=null;result.value=null;error.value='';pointer.value='';clearPick();
 }
 watch(mode,clearResult,{flush:'sync'});
@@ -164,6 +164,19 @@ async function download(){
   const a=window.document.createElement('a');a.href=url;a.download='analysis.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }catch(e){if(current===generation)ElMessage.warning(e.message);}
 }
+async function moveDiffPage(delta){
+ if(!result.value||diffPageBusy.value)return;
+ const offset=result.value.offset+delta*500;
+ if(offset<0||offset>=result.value.count)return;
+ const current=generation;diffPageBusy.value=true;
+ try{
+  const next=await request('diffPage',{offset});
+  if(current!==generation)return;
+  openDiff.value=new Set();diffDetails.value=new Map();result.value=next;
+  if(diffPane.value)diffPane.value.scrollTop=0;
+ }catch(e){if(current===generation)error.value=errorText(e);}
+ finally{if(current===generation)diffPageBusy.value=false;}
+}
 async function toggleDiff(id,open){
  if(!open){openDiff.value.delete(id);diffDetails.value.delete(id);return;}
  openDiff.value.add(id);
@@ -229,12 +242,16 @@ async function toggleDiff(id,open){
   </div>
   <div v-if="mode==='compare'" class="analysis-actions analysis-compare-bar"><el-button type="primary" :disabled="!left.data||!right.data" @click="run()"><WorkspaceGlyph name="compare"/>比较 JSON</el-button><span>忽略对象键顺序，数组按下标比较；数字写法不同时列为差异。</span></div>
   <section v-if="mode==='compare'" class="analysis-card analysis-diff" tabindex="0" aria-label="对比结果">
-   <header><strong>{{!result?'对比结果':result.count?'发现 '+result.count.toLocaleString()+' 处差异':'两份 JSON 没有差异'}}</strong><span v-if="result&&result.count>result.changes.length">只显示前 {{result.changes.length}} 处</span></header>
+   <header><strong>{{!result?'对比结果':result.count?'发现 '+result.count.toLocaleString()+' 处差异':'两份 JSON 没有差异'}}</strong><span v-if="result&&result.count>500">第 {{result.offset+1}}–{{result.offset+result.changes.length}} 处</span></header>
    <div v-if="!result" class="analysis-empty">执行比较后，在这里查看差异。</div>
-   <div v-else class="diff-scroll"><details v-for="change in result.changes" :key="change.id" @toggle="toggleDiff(change.id,$event.target.open)">
+   <div v-else ref="diffPane" class="diff-scroll"><details v-for="change in result.changes" :key="change.id" @toggle="toggleDiff(change.id,$event.target.open)">
     <summary><span :class="'diff-'+change.type">{{{added:'新增',removed:'删除',changed:'变更'}[change.type]}}</span><code>{{(change.path||'根节点')+(change.pathTruncated?'…':'')}}</code><code>{{change.left}}</code><code>{{change.right}}</code></summary>
     <div v-if="openDiff.has(change.id)" class="analysis-grid"><pre>{{diffDetails.get(change.id)?.left?.text ?? '加载中…'}}{{diffDetails.get(change.id)?.left?.truncated?'…':''}}</pre><pre>{{diffDetails.get(change.id)?.right?.text ?? '加载中…'}}{{diffDetails.get(change.id)?.right?.truncated?'…':''}}</pre></div>
    </details></div>
+   <div v-if="result&&result.count>500" class="analysis-actions" aria-label="差异分页">
+    <el-button size="small" :disabled="diffPageBusy||result.offset===0" @click="moveDiffPage(-1)">上一页</el-button>
+    <el-button size="small" :disabled="diffPageBusy||result.offset+result.changes.length>=result.count" @click="moveDiffPage(1)">下一页</el-button>
+   </div>
   </section>
   <div class="analysis-status">
    <span v-if="error" class="analysis-status-error" role="alert" :title="error" tabindex="0">{{error}}</span>

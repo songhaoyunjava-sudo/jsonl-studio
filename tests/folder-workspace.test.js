@@ -11,9 +11,9 @@ test('browser folder lists only current-level entries and preserves relative pat
  const file=(name,webkitRelativePath='logs/'+name)=>({name,webkitRelativePath});
  const result=browserDirectory([file('log10.JSONL'),file('log2.jsonl'),file('doc.json'),file('note.txt'),file('deep.ndjson','logs/sub/deep.ndjson'),file('skip.txt','logs/sub/skip.txt'),file('unknown','logs/text-only/unknown'),file('escape.json','logs/../escape.json')]);
  assert.equal(result.root.name,'logs');
- assert.deepEqual(result.root.entries.map(x=>[x.name,x.kind]),[['sub','directory'],['text-only','directory'],['doc.json','file'],['log2.jsonl','file'],['log10.JSONL','file']]);
+ assert.deepEqual(result.root.entries.map(x=>[x.name,x.kind]),[['sub','directory'],['text-only','directory'],['doc.json','file'],['log2.jsonl','file'],['log10.JSONL','file'],['note.txt','file']]);
  const sub=result.navigate(result.root.entries[0].id);
- assert.deepEqual(sub.entries.map(x=>x.name),['deep.ndjson']);
+ assert.deepEqual(sub.entries.map(x=>x.name),['deep.ndjson','skip.txt']);
  assert.equal(result.navigate(sub.trail.at(-2).id).name,'logs');
  assert.deepEqual(result.navigate(result.root.entries[1].id).entries,[]);
  assert.equal(fileKind('abc'),null);
@@ -40,7 +40,7 @@ test('native folder lists without reading, only reads authorized tokens with siz
  await fs.truncate(path.join(root,'large.json'),fsSource.JSON_MAX+1);
  const folder=await native.FolderWorkspace.open(root);
  const top=folder.snapshot();
- assert.deepEqual(top.entries.map(x=>x.name).sort(),['child','directory.json','large.json','task.ndjson']);
+ assert.deepEqual(top.entries.map(x=>x.name).sort(),['child','directory.json','large.json','note.txt','task.ndjson']);
  assert.deepEqual(Object.keys(top.entries[0]).sort(),['id','kind','name']);
  const sources=new fsSource.FileSources(),id=name=>top.entries.find(e=>e.name===name).id;
  const nested=await folder.navigate(id('child'));

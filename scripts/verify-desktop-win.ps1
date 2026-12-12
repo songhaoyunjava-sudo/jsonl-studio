@@ -2,11 +2,27 @@ param([Parameter(Mandatory=$true)][string]$Installer)
 $ErrorActionPreference = 'Stop'
 $path = (Resolve-Path $Installer).Path
 $destination = Join-Path $env:RUNNER_TEMP ('jsonl-studio-check-' + [Guid]::NewGuid().ToString('N'))
+$extensions = @('.json', '.jsonl', '.ndjson')
+function HandlerState($extension) {
+  $extKey = Get-Item "HKCU:\Software\Classes\$extension" -ErrorAction SilentlyContinue
+  $choice = Get-Item "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\$extension\UserChoice" -ErrorAction SilentlyContinue
+  @(@($extKey | ForEach-Object { $_.GetValue('') }), @($choice | ForEach-Object { $_.GetValue('ProgId') })) | ConvertTo-Json -Compress
+}
+$existingHandlers = @{}
+foreach ($extension in $extensions) { $existingHandlers[$extension] = HandlerState $extension }
 $proc = Start-Process -FilePath $path -ArgumentList "/S /D=$destination" -Wait -PassThru
 if ($proc.ExitCode -ne 0) { throw "Installer returned $($proc.ExitCode)" }
 $exe = Join-Path $destination 'JSONL Studio.exe'
 $icon = Join-Path $destination 'resources\app\dist\brand\jsonl-studio.png'
 if (!(Test-Path $exe -PathType Leaf)) { throw 'Installed app missing' }
+$progId = 'org.jsonlstudio.reader.Document'
+foreach ($extension in $extensions) {
+  $key = Get-Item "HKCU:\Software\Classes\$extension\OpenWithProgids"
+  if ($key.GetValueNames() -notcontains $progId) { throw "Missing Open With registration: $extension" }
+  if ((HandlerState $extension) -ne $existingHandlers[$extension]) { throw "Default file handler changed: $extension" }
+}
+$command = (Get-Item "HKCU:\Software\Classes\$progId\shell\open\command").GetValue('')
+if ($command -ne ('"' + $exe + '" -- "%1"')) { throw "File handler command is invalid: $command" }
 if ((Get-FileHash $icon).Hash -ne (Get-FileHash 'dist/brand/jsonl-studio.png').Hash) { throw 'Packaged icon source differs' }
 $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($exe))
 try {

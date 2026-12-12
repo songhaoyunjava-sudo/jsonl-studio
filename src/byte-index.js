@@ -8,8 +8,9 @@ export const ROW_LIMIT=10_000_000;
 export const EXPORT_LIMIT=128*1024**2;
 export const CHUNK_SIZE=4*1024**2;
 const BLOCK=65_536, ANCHOR=4*1024, DEPTH=128, PAGE_SIZE=100;
-const VALID=1, TOO_LONG=2, TOO_DEEP=4;
+const VALID=1, TOO_LONG=2, TOO_DEEP=4, BAD_ENCODING=8;
 const decoder=new TextDecoder('utf-8',{ignoreBOM:true});
+const strictDecoder=new TextDecoder('utf-8',{ignoreBOM:true,fatal:true});
 const sameBytes=(a,b)=>a.length===b.length&&a.every((value,i)=>value===b[i]);
 
 class PackedRows {
@@ -60,7 +61,8 @@ function tooDeep(text) {
 }
 function classify(bytes,length,line){
  if(length>RECORD_LIMIT)return TOO_LONG;
- const text=decoder.decode(bytes);
+ let text;
+ try{text=strictDecoder.decode(bytes);}catch{return BAD_ENCODING;}
  if(!text.trim())return null;
  if(tooDeep(text))return TOO_DEEP;
  try{return parseLine(text,line)?.valid?VALID:0;}
@@ -69,8 +71,27 @@ function classify(bytes,length,line){
 function strip(text,line){
  return (line===1?text.replace(/^\uFEFF/,''):text).replace(/\r$/,'');
 }
-function oversizeError(flag){
- return flag&TOO_LONG?'单行超过 2 MiB；只显示开头':flag&TOO_DEEP?'JSON 嵌套超过 128 层':'';
+function recordIssue(flag){
+ if(flag&TOO_LONG)return {issue:'size',error:'单行超过 2 MiB；只显示开头'};
+ if(flag&TOO_DEEP)return {issue:'depth',error:'JSON 嵌套超过 128 层；未解析'};
+ if(flag&BAD_ENCODING)return {issue:'encoding',error:'记录含无效 UTF-8 字节；显示中的替换字符并非原文'};
+ return null;
+}
+// Check raw source first (including escape sequences), then compare decoded keys and values.
+// Token scanning avoids building an object or rounding number literals on this search path.
+function matchesText(raw,query,valid){
+ if(!query||raw.toLocaleLowerCase().includes(query))return true;
+ if(!valid||!raw.includes('\\'))return false;
+ for(let i=0;i<raw.length;i++){
+  if(raw[i]!=='"')continue;
+  const start=i;
+  let escaped=false;
+  while(++i<raw.length&&raw[i]!=='"'){
+   if(raw[i]==='\\'){escaped=true;i++;}
+  }
+  if(escaped&&JSON.parse(raw.slice(start,i+1)).toLocaleLowerCase().includes(query))return true;
+ }
+ return false;
 }
 function checkSource(source){
  if(!source||!Number.isSafeInteger(source.size)||source.size<0||source.size>FILE_LIMIT)
@@ -159,10 +180,11 @@ export class ByteLineIndex {
   return this.metrics('open',source.size);
  }
  metrics(mode,addedBytes){return {mode,addedBytes,bytesRead:this.bytesRead,count:this.count,valid:this.valid};}
- async update(source,{progress}={}){
+ async update(source,{progress,forceRebuild=false}={}){
   checkSource(source);
   if(!this.source)return this.open(source,{progress});
   this.bytesRead=0;
+  if(forceRebuild)return this.rebuild(source,progress);
   const old=this.source,oldSize=this.size;
   const sameIdentity=old.identity===source.identity;
   if(sameIdentity&&source.size===oldSize&&old.lastModified===source.lastModified&&old.revision===source.revision){
@@ -232,10 +254,10 @@ export class ByteLineIndex {
  }
  async row(index,readRange){
   const start=this.table.get(index,0),end=this.table.get(index,1);
-  const line=this.table.get(index,2),flag=this.table.get(index,3),error=oversizeError(flag);
+  const line=this.table.get(index,2),flag=this.table.get(index,3),problem=recordIssue(flag);
   const bytes=await readRange(start,flag&TOO_LONG?Math.min(start+240,end):end);
   const text=decoder.decode(bytes);
-  if(error)return {line,raw:strip(text,line),valid:false,kind:'error',error,truncated:!!(flag&TOO_LONG)};
+  if(problem)return {line,raw:strip(text,line),valid:false,kind:'error',...problem,truncated:!!(flag&TOO_LONG)};
   return parseLine(text,line)??{line,raw:strip(text,line),valid:false,kind:'error',error:'文件内容已变化'};
  }
  async pageForLine(line,path='',cancelled){
@@ -264,13 +286,14 @@ export class ByteLineIndex {
   }
   return rows;
  }
- async ensureMatches(query,status,path,segments,cancelled){
+ async ensureMatches(query,status,path,segments,cancelled,onProgress){
   if(!this.cache||this.cache.query!==query||this.cache.status!==status||this.cache.path!==path)
    this.cache={query,status,path,rows:new PackedMatches(),next:0};
   const c=this.cache;
   const cursor=await this.cursor();
   for(let index=c.next;index<this.count;index++){
    if(cancelled&&index%8192===0){
+    onProgress?.(Math.floor(index/Math.max(1,this.count)*100));
     await new Promise(resolve=>setTimeout(resolve,0));
     if(cancelled())throw Object.assign(new Error('搜索已替换'),{name:'AbortError'});
    }
@@ -278,19 +301,20 @@ export class ByteLineIndex {
    if((segments.length&&!(flag&VALID))||(status!=='all'&&(status==='valid')!==!!(flag&VALID))){c.next=index+1;continue;}
    const start=this.table.get(index,0),end=this.table.get(index,1);
    if(flag&TOO_LONG){
-    if(await this.findInOversize(start,end,query))c.rows.add(index);
+    if(await this.findInOversize(start,end,query,cancelled))c.rows.add(index);
    }else{
     const raw=strip(decoder.decode(await cursor(start,end)),this.table.get(index,2));
-    if((!query||raw.toLocaleLowerCase().includes(query))&&(!segments.length||hasRecordPath(raw,segments)))c.rows.add(index);
+    if(matchesText(raw,query,!!(flag&VALID))&&(!segments.length||hasRecordPath(raw,segments)))c.rows.add(index);
    }
    c.next=index+1;
   }
   return c.rows;
  }
- async findInOversize(start,end,query){
+ async findInOversize(start,end,query,cancelled){
   const streaming=new TextDecoder('utf-8',{ignoreBOM:true});
   let suffix='';
   for(let offset=start;offset<end;){
+   if(cancelled?.())throw Object.assign(new Error('搜索已取消'),{name:'AbortError'});
    const len=Math.min(this.chunkSize,end-offset);
    const value=suffix+streaming.decode(await this.read(this.source,offset,len),{stream:offset+len<end}).toLocaleLowerCase();
    if(value.includes(query))return true;
@@ -299,10 +323,10 @@ export class ByteLineIndex {
   }
   return false;
  }
- async page({query='',status='all',path='',page=1,tail=false}={},cancelled){
+ async page({query='',status='all',path='',page=1,tail=false}={},cancelled,onProgress){
   query=String(query).toLocaleLowerCase().slice(0,4096);
   const segments=recordPathSegments(path);
-  const matched=query||segments.length?await this.ensureMatches(query,status,path,segments,cancelled):null;
+  const matched=query||segments.length?await this.ensureMatches(query,status,path,segments,cancelled,onProgress):null;
   const count=matched?.length??(status==='valid'?this.valid:status==='errors'?this.count-this.valid:this.count);
   const last=Math.max(1,Math.ceil(count/PAGE_SIZE));
   page=tail?last:Math.min(Math.max(1,Math.trunc(page)||1),last);
@@ -323,32 +347,33 @@ export class ByteLineIndex {
   const segments=recordPathSegments(path);
   const matched=query||segments.length?await this.ensureMatches(query,status,path,segments):null;
   const count=matched?.length??this.count;
-  const pieces=[],cursor=await this.cursor();let size=0,batch='';
+  const pieces=[],cursor=await this.cursor();
+  let size=0,rangeStart=0,rangeEnd=0;
+  // Pack disjoint selections into bounded buffers instead of retaining every cursor window.
+  let chunk=new Uint8Array(CHUNK_SIZE),used=0;
+  const flush=async()=>{
+   for(let offset=rangeStart;offset<rangeEnd;){
+    const end=Math.min(rangeEnd,offset+this.chunkSize,offset+chunk.length-used);
+    chunk.set(await cursor(offset,end),used);
+    used+=end-offset;offset=end;
+    if(used===chunk.length){pieces.push(chunk);chunk=new Uint8Array(CHUNK_SIZE);used=0;}
+   }
+  };
   for(let n=0;n<count;n++){
    const index=matched?matched.get(n):n;
    if(!matched&&status!=='all'&&(status==='valid')!==!!(this.table.get(index,3)&VALID))continue;
-   const start=this.table.get(index,0),end=this.table.get(index,1);
-   size+=end-start+1;
+   const start=this.table.get(index,0),boundary=this.table.get(index,1);
+   // Each complete line's end points at LF; the unfinished last line ends at EOF.
+   // Preserve original bytes, including CRLF, any BOM and malformed UTF-8.
+   const end=boundary<this.source.size?boundary+1:boundary;
+   size+=end-start;
    if(size>EXPORT_LIMIT)throw new Error('此次导出超过 128 MiB，请缩小筛选范围');
-   const length=end-start;
-   if(length>RECORD_LIMIT){
-    // Preserve the complete oversized row without decoding it into an unbounded string.
-    if(batch){pieces.push(batch);batch='';}
-    let offset=start;
-    if(this.table.get(index,2)===1&&length>=3&&sameBytes(await this.read(this.source,start,3),[0xef,0xbb,0xbf]))offset+=3;
-    const last=await this.read(this.source,end-1,1);
-    const limit=last[0]===13?end-1:end;
-    while(offset<limit){
-     const amount=Math.min(this.chunkSize,limit-offset);
-     pieces.push(await this.read(this.source,offset,amount));offset+=amount;
-    }
-    pieces.push('\n');
-   }else{
-    batch+=strip(decoder.decode(await cursor(start,end)),this.table.get(index,2))+'\n';
-    if(batch.length>=256*1024){pieces.push(batch);batch='';}
-   }
+   if(start!==rangeEnd){await flush();rangeStart=start;}
+   rangeEnd=end;
+   if(rangeEnd-rangeStart>=this.chunkSize){await flush();rangeStart=rangeEnd;}
   }
-  if(batch)pieces.push(batch);
+  await flush();
+  if(used)pieces.push(chunk.subarray(0,used));
   return new Blob(pieces,{type:'application/x-ndjson'});
  }
  release(){this.table.truncate(0);this.cache=null;this.source=null;}

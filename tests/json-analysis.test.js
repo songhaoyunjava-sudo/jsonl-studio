@@ -112,3 +112,18 @@ test('worker transport accepts a file-shaped Blob and returns a compact protocol
  assert.equal(result.result.root.childrenCount,1);
  assert.equal(result.result.analysisError,undefined);
 });
+
+test('comparison pages all differences beyond the initial 500 and binds details to the visible page',async()=>{
+ const {makeAnalysisSession}=await import('../src/json-analysis.worker.js');
+ const run=makeAnalysisSession();
+ const first=await run('run',{mode:'compare',left:JSON.stringify(Array(650).fill(0)),right:JSON.stringify(Array(650).fill(1))});
+ assert.deepEqual([first.result.count,first.result.offset,first.result.changes.length],[650,0,500]);
+ const second=await run('diffPage',{offset:500});
+ assert.deepEqual([second.count,second.offset,second.changes.length],[650,500,150]);
+ assert.deepEqual(second.changes.at(-1),{id:649,type:'changed',path:'/649',pathTruncated:false,left:'0',right:'1'});
+ assert.equal((await run('diffDetail',{id:649})).right.text,'1');
+ await assert.rejects(run('diffDetail',{id:0}),/失效/);
+ const back=await run('diffPage',{offset:0});
+ assert.equal(back.changes[0].path,'/0');
+ assert.equal((await run('diffDetail',{id:0})).left.text,'0');
+});

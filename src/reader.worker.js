@@ -40,7 +40,7 @@ async function dispatch(data){
    postMessage({type:'loaded',...result});
   }finally{opening=false;}
  }else if(type==='update'){
-  const result=await index.update(readSource(data),{progress:progress=>postMessage({type:'progress',progress})});
+  const result=await index.update(readSource(data),{forceRebuild:data.forceRebuild,progress:progress=>postMessage({type:'progress',progress})});
   postMessage({type:'loaded',...result});
  }else if(type==='jump'){
   if(id!==latestQuery)return;
@@ -53,12 +53,12 @@ async function dispatch(data){
  }else if(type==='query'){
   if(id!==latestQuery)return;
   const {query='',status='all',path=''}=data;
-  const result=await index.page(data,()=>id!==latestQuery);
+  const result=await index.page(data,()=>id!==latestQuery,data.reportProgress?(percent=>postMessage({type:'query-progress',id,percent})):undefined);
   if(id===latestQuery){filter={query,status,path};postMessage({type:'page',id,...result});}
  }else if(type==='detail'){
   if(id===latestDetail)await detail(data);
  }else if(type==='export'){
-  postMessage({type:'export',blob:await index.export(filter)});
+  postMessage({type:'export',blob:await index.export(data.filters??filter)});
  }
 }
 async function drain(){
@@ -79,6 +79,7 @@ self.onmessage=({data})=>{
   if(data.error)item.reject(new Error(data.error));else item.resolve(data.bytes);
   return;
  }
+ if(data.type==='cancel-query'){latestQuery=data.id;return;}
  if(data.type==='query'||data.type==='jump')latestQuery=data.id;
  if(data.type==='detail'){
   latestDetail=data.id;

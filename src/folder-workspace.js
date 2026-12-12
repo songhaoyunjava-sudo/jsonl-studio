@@ -1,8 +1,6 @@
+import {fileKind} from '../electron/file-types.mjs';
+export {fileKind};
 const collator=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
-export function fileKind(name){
- const ext=name.split('.').at(-1)?.toLowerCase();
- return /\.(jsonl|ndjson|json)$/i.test(name)?ext:null;
-}
 export const sortEntries=entries=>[...entries].sort((a,b)=>
  Number(b.kind==='directory')-Number(a.kind==='directory')||collator.compare(a.name,b.name)||a.name.localeCompare(b.name));
 export function folderFileKey(trail,name){return JSON.stringify([...trail.map(part=>part.name),name]);}

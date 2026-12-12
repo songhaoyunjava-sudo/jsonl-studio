@@ -17,6 +17,10 @@
     "identity": "-",
     "hardenedRuntime": false,
     "notarize": false,
+    "fileAssociations": [
+      {"ext": ["json"], "name": "JSON Document", "role": "Viewer", "rank": "Alternate"},
+      {"ext": ["jsonl", "ndjson"], "name": "JSON Lines Document", "role": "Viewer", "rank": "Alternate"}
+    ],
     "artifactName": "JSONL-Studio-${version}-macOS-${arch}.dmg"
   },
   "dmg": {

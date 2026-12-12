@@ -29,7 +29,7 @@ test('byte indexing retains original JSON line text across BOM, CRLF, Unicode ch
  assert.equal((await index.detail(3)).raw,' bad ');
  assert.equal(await index.detail(2),undefined);
  assert.equal((await index.detail(4)).raw,'[12]');
- assert.equal(await (await index.export()).text(),'{"字段":"🙂"}\n bad \n[12]\n');
+ assert.equal(await (await index.export()).text(),'{"字段":"🙂"}\r\n bad \r\n[12]');
 });
 
 test('empty and blank files retain physical line semantics and never ask for an out-of-bounds read',async()=>{
@@ -103,10 +103,14 @@ test('very long and too deeply nested lines are isolated; later rows still work 
  assert.deepEqual(page.rows.map(r=>r.line),[1,2]);
  assert.equal((await idx.detail(1)).raw.length,240);
  assert.equal((await idx.detail(1)).truncated,true);
+ assert.equal((await idx.detail(1)).issue,'size');
+ assert.equal((await idx.detail(2)).issue,'depth');
  assert.match((await idx.detail(2)).error,/128/);
  assert.equal((await idx.page({query:'needle'})).rows[0].line,1);
  assert.equal((await idx.detail(3)).valid,true);
- assert.equal(await (await idx.export()).text(),oversized+'\n'+deep+'\ntrue\n');
+ assert.equal((await idx.detail(1)).issue,'size');
+ assert.equal((await idx.detail(2)).issue,'depth');
+ assert.equal(await (await idx.export()).text(),oversized+'\n'+deep+'\ntrue');
 });
 
 test('short reads are rejected and an append failure preserves the previous index',async()=>{
@@ -220,4 +224,45 @@ test('an active path match updates when follow mode completes a previously inval
  const result=await idx.page({path:'/got'});
  assert.equal(result.count,3);
  assert.equal(result.rows.at(-1).pathPreview,'false');
+});
+
+test('filtered export preserves selected source bytes and distinguishes malformed UTF-8 from bad JSON',async()=>{
+ const good=Buffer.from('\uFEFF{"msg":"first"}\r\n');
+ const broken=Buffer.concat([Buffer.from('{"msg":"'),Buffer.from([0xe9]),Buffer.from('"}\r\n')]);
+ const invalid=Buffer.from('bad JSON\n');
+ const last=Buffer.from('{"msg":"last"}');
+ const data=Buffer.concat([good,Buffer.from('\r\n'),broken,invalid,last]);
+ const idx=new ByteLineIndex({chunkSize:5});
+ await idx.open(blobSource(new Blob([data])));
+ assert.equal((await idx.detail(3)).issue,'encoding');
+ assert.equal((await idx.detail(3)).valid,false);
+ assert.equal((await idx.detail(4)).issue,undefined);
+ assert.deepEqual(Buffer.from(await (await idx.export()).arrayBuffer()),Buffer.concat([good,broken,invalid,last]));
+ assert.deepEqual(Buffer.from(await (await idx.export({status:'errors'})).arrayBuffer()),Buffer.concat([broken,invalid]));
+});
+
+test('search accepts displayed escaped keys and values while retaining literal raw searches',async()=>{
+ const raw=String.raw`{"\u7ea7\u522b":"WARNING","message":"\u8d85\u65f6","emoji":"\ud83d\ude42","q":"\"quoted\""}`;
+ const idx=new ByteLineIndex({chunkSize:7});
+ await idx.open(blobSource(new Blob([raw,'\n',String.raw`{"message":"literal \\u8d85\\u65f6"}`])));
+ for(const query of ['级别','超时','🙂','"quoted"']){
+  const result=await idx.page({query});
+  assert.deepEqual(result.rows.map(x=>x.line),[1],query);
+  assert.equal(await (await idx.export({query})).text(),raw+'\n');
+ }
+ assert.equal((await idx.page({query:String.raw`\u8d85\u65f6`})).rows[0].line,1);
+});
+
+test('exact follow discards cached matches when a file is rewritten in the middle and also grows',async()=>{
+ const padding='{"tag":"padding"}\n'.repeat(700);
+ const before=padding+'{"tag":"OLD"}\n'+padding;
+ const after=padding+'{"tag":"NEW"}\n'+padding+'{"tag":"append"}\n';
+ const idx=new ByteLineIndex();
+ await idx.open(input(before));
+ assert.equal((await idx.page({query:'NEW'})).count,0);
+ assert.equal((await idx.update(input(after,{version:2}),{forceRebuild:true})).mode,'rebuild');
+ const matches=await idx.page({query:'NEW'});
+ assert.equal(matches.count,1);
+ assert.equal(matches.rows[0].line,701);
+ assert.equal(await (await idx.export({query:'NEW'})).text(),'{"tag":"NEW"}\n');
 });

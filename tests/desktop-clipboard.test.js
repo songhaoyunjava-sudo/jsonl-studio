@@ -16,10 +16,11 @@ test('desktop copy bridge writes plain text and rejects untrusted frames and inv
   const sender = {mainFrame};
   const event = {sender, senderFrame: mainFrame};
   const electron = {
-    app: {whenReady: () => ({then: start => { ready = start; }}), on() {}},
+    app: {requestSingleInstanceLock:()=>true,whenReady: () => ({then: start => { ready = start; }}), on() {}},
     BrowserWindow: class {
       static fromWebContents(contents) { return contents === sender ? this.prototype : null; }
       webContents = {on() {}, setWindowOpenHandler() {}};
+      on() {}
       loadFile() {}
     },
     session: {defaultSession: {setPermissionRequestHandler() {}}},
@@ -40,7 +41,7 @@ test('desktop copy bridge writes plain text and rejects untrusted frames and inv
     if (id === 'electron') return electron;
     if (id === 'node:path') return path;
     if (id === './file-source.cjs') return {FileSources: class {}};
-    if (id === './folder.cjs') return {};
+    if (id === './folder.cjs'||id === './file-types.mjs'||id === './os-open.cjs') return {};
     throw new Error('Unexpected import: ' + id);
   };
   runInNewContext(entry('main.cjs'), {require, __dirname: '/app/electron'});

@@ -7,7 +7,14 @@ const capped=(value,max)=>value.length>max?value.slice(0,max)+'…':value;
 const structureError=e=>({message:e.message,line:e.line,column:e.column});
 
 export function makeAnalysisSession(){
- let parsed=null,changes=[],nodes=[],ids=new WeakMap();
+ let parsed=null,comparison=null,changes=[],changeOffset=0,nodes=[],ids=new WeakMap();
+ function comparisonPage(offset){
+  const result=diffJson(comparison.left,comparison.right,500,512,offset);
+  changes=result.changes;changeOffset=offset;
+  return {count:result.count,offset,changes:changes.map((c,id)=>({
+   id:offset+id,type:c.type,path:c.path,pathTruncated:c.pathTruncated,left:previewNode(c.left),right:previewNode(c.right)
+  }))};
+ }
  function inline(node,key,parent=null){
   let id=ids.get(node);
   if(id===undefined){id=nodes.length;nodes.push({node,key,parent});ids.set(node,id);}
@@ -31,7 +38,7 @@ export function makeAnalysisSession(){
  }
  return async function process(action,data={}){
   if(action==='run'){
-   parsed=null;changes=[];nodes=[];ids=new WeakMap();
+   parsed=null;comparison=null;changes=[];changeOffset=0;nodes=[];ids=new WeakMap();
    let leftRaw, rightRaw;
    const leftPreview={}, rightPreview={};
    const compare=data.mode==='compare';
@@ -42,19 +49,22 @@ export function makeAnalysisSession(){
     if(compare){
      try{rightRaw=await read(data.right);}catch(e){e.message='右侧：'+e.message;throw e;}
      rightPreview.text=rightRaw.slice(0,INPUT_PREVIEW);rightPreview.truncated=rightRaw.length>INPUT_PREVIEW;
-     const right=parse(rightRaw,'右侧：'),result=diffJson(left,right,500,512);
-     changes=result.changes;
-     return {leftPreview,rightPreview,result:{count:result.count,changes:changes.map((c,id)=>({
-      id,type:c.type,path:c.path,pathTruncated:c.pathTruncated,left:previewNode(c.left),right:previewNode(c.right)
-     }))}};
+     const right=parse(rightRaw,'右侧：');
+     comparison={left,right};
+     return {leftPreview,rightPreview,result:comparisonPage(0)};
     }
     parsed=left;
     const {count,duplicates,maxDepth}=parsed;
     return {leftPreview,count,duplicates,maxDepth,root:inline(parsed.root)};
    }catch(e){return {leftPreview,rightPreview,analysisError:structureError(e)};}
   }
+  if(action==='diffPage'){
+   if(!comparison)throw new Error('请先比较两份 JSON');
+   if(!Number.isSafeInteger(data.offset)||data.offset<0||data.offset%500!==0)throw new Error('差异页码无效');
+   return comparisonPage(data.offset);
+  }
   if(action==='diffDetail'){
-   const change=changes[data.id];if(!change)throw new Error('差异已失效');
+   const change=changes[data.id-changeOffset];if(!change)throw new Error('差异已失效');
    const render=node=>node?formatPreview(node,{indent:2},DIFF_PREVIEW):{text:'—',truncated:false};
    return {left:render(change.left),right:render(change.right)};
   }

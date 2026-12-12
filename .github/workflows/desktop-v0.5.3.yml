@@ -1,0 +1,138 @@
+name: Desktop packages v0.5.3
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/desktop-v0.5.3.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: desktop-v0.5.3
+  cancel-in-progress: false
+env:
+  ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+jobs:
+  mac:
+    name: macOS ${{ matrix.arch }}
+    runs-on: macos-15
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x64]
+    env:
+      INSTALLER: output/JSONL-Studio-0.5.3-macOS-${{ matrix.arch }}.dmg
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Test and stage
+        run: |
+          set -euo pipefail
+          test "$(node -p 'require("./package.json").version')" = 0.5.3
+          npm ci
+          npm test
+          npm run build
+          node scripts/stage-desktop.mjs
+      - run: npm ci --no-audit --no-fund
+        working-directory: scripts/desktop-tools
+      - name: Build and verify DMG
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          node scripts/desktop-tools/node_modules/electron-builder/cli.js \
+            --projectDir package-app --config "$PWD/scripts/desktop-builder.json" \
+            --mac "--$ARCH" --publish never
+          binary_arch="$ARCH"
+          if [[ "$ARCH" == x64 ]]; then binary_arch=x86_64; fi
+          bash scripts/verify-desktop-mac.sh "$INSTALLER" "$binary_arch"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-mac-${{ matrix.arch }}
+          path: ${{ env.INSTALLER }}
+          if-no-files-found: error
+          compression-level: 0
+  windows:
+    name: Windows x64
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env:
+      INSTALLER: output/JSONL-Studio-0.5.3-Windows-x64-Setup.exe
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Test and stage
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node -p 'require("./package.json").version')" = 0.5.3
+          npm ci
+          npm test
+          npm run build
+          node scripts/stage-desktop.mjs
+      - run: npm ci --no-audit --no-fund
+        working-directory: scripts/desktop-tools
+      - name: Build NSIS installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/desktop-tools/node_modules/electron-builder/cli.js \
+            --projectDir package-app --config "$PWD/scripts/desktop-builder.json" \
+            --win --x64 --publish never
+      - name: Verify installed version, architecture and icons
+        shell: pwsh
+        run: ./scripts/verify-desktop-win.ps1 -Installer "$env:INSTALLER"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-windows-x64
+          path: ${{ env.INSTALLER }}
+          if-no-files-found: error
+          compression-level: 0
+  draft:
+    name: Assemble verified installers in a draft release
+    needs: [mac, windows]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          merge-multiple: true
+          path: output
+      - name: Generate checksums and create draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          cd output
+          assets=(JSONL-Studio-0.5.3-macOS-arm64.dmg JSONL-Studio-0.5.3-macOS-x64.dmg JSONL-Studio-0.5.3-Windows-x64-Setup.exe)
+          for f in "${assets[@]}"; do test -s "$f"; done
+          sha256sum "${assets[@]}" > SHA256SUMS-v0.5.3.txt
+          sha256sum --strict --check SHA256SUMS-v0.5.3.txt
+          if gh release view v0.5.3 --json isDraft,targetCommitish > release.json 2>/dev/null; then
+            jq -e --arg sha "$SOURCE_SHA" '.isDraft and .targetCommitish == $sha' release.json >/dev/null
+            gh release upload v0.5.3 "${assets[@]}" SHA256SUMS-v0.5.3.txt --clobber
+          else
+            gh release create v0.5.3 "${assets[@]}" SHA256SUMS-v0.5.3.txt \
+              --target "$SOURCE_SHA" --title 'JSONL Studio v0.5.3 · macOS / Windows' \
+              --notes-file ../scripts/release-v053.zh-CN.md --draft --prerelease
+          fi
+          gh release view v0.5.3 --json url,isDraft,assets

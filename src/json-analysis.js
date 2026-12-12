@@ -115,7 +115,7 @@ export function findPointer(root,path){
  if(!node)throw new Error('未找到该路径');
  return node;
 }
-export function diffJson(left,right,limit=500,pathLimit=Infinity){
+export function diffJson(left,right,limit=500,pathLimit=Infinity,offset=0){
  if(left.duplicates||right.duplicates)throw new Error('含重复键的对象无法无歧义对比');
  let count=0;const changes=[];
  const segments=[];
@@ -136,7 +136,7 @@ export function diffJson(left,right,limit=500,pathLimit=Infinity){
  function descend(a,b,key){segments.push(key);walk(a,b);segments.pop();}
  function add(type,a,b){
   count++;
-  if(changes.length<limit)changes.push({type,...limitedPath(),left:a,right:b});
+  if(count>offset&&changes.length<limit)changes.push({type,...limitedPath(),left:a,right:b});
  }
  function walk(a,b){
   if(!a||!b){add(a?'removed':'added',a,b);return;}

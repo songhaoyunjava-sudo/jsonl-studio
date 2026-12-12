@@ -2,7 +2,7 @@ const fs=require('node:fs/promises');
 const path=require('node:path');
 const {randomUUID}=require('node:crypto');
 const LIMIT=5000;
-const accepts=/\.(jsonl|ndjson|json)$/i;
+const {fileKind}=require('./file-types.mjs');
 const identity=s=>[s.dev,s.ino,s.birthtimeMs].join(':');
 async function checkDirectory(dir,expected){
  const info=await fs.lstat(dir);
@@ -28,7 +28,7 @@ class FolderWorkspace{
   const dir=trail.at(-1).dir,entries=new Map();
   let truncated=false;
   for await(const entry of await fs.opendir(dir)){
-   const kind=entry.isDirectory()?'directory':entry.isFile()&&accepts.test(entry.name)?'file':null;
+   const kind=entry.isDirectory()?'directory':entry.isFile()&&fileKind(entry.name)?'file':null;
    if(!kind)continue;
    if(entries.size>=LIMIT){truncated=true;break;}
    const id=randomUUID();entries.set(id,{id,name:entry.name,kind});
@@ -57,7 +57,7 @@ class FolderWorkspace{
   for(const part of trail)await checkDirectory(part.dir,part.identity);
   if(trail!==this.#trail)throw new Error('文件夹已切换，请重试');
   const directory=trail.at(-1).dir;
-  return sources.grant(path.join(directory,entry.name),{directory,follow:!/[.]json$/i.test(entry.name)});
+  return sources.grant(path.join(directory,entry.name),{directory,follow:fileKind(entry.name)!=='json'});
  }
 }
 module.exports={FolderWorkspace};
