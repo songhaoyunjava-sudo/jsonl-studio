@@ -12,7 +12,7 @@ import {recordPathSegments} from './record-path.js';
 import {MAX_INPUT,analyzeJson,formatJson} from './json-analysis.js';
 import {MAX_FILE} from './core.js';
 import {version as appVersion} from '../package.json';
-const workspace=ref('reader'),analysisRecord=ref(null),explorerVisible=ref(false);
+const workspace=ref('reader'),analysisMode=ref('format'),analysisRecord=ref(null),explorerVisible=ref(false);
 const projectUrl='https://github.com/songhaoyunjava-sudo/jsonl-studio';
 async function openProjectInfo(event){
  if(!window.jsonlDesktop?.openProjectInfo)return;
@@ -167,7 +167,6 @@ async function openFolderEntry(entry){
  }
 }
 const visibleFolderFiles=computed(()=>{const needle=fileFilter.value.trim().toLocaleLowerCase();return (folder.value?.entries??[]).filter(entry=>entry.name.toLocaleLowerCase().includes(needle));});
-const currentFolderEntry=computed(()=>folder.value?.entries.find(entry=>entry.kind==='file'&&entryKey(entry)===activeFolderFile.value));
 
 async function materializeJson(source){
  const chunks=[];
@@ -498,12 +497,19 @@ onMounted(()=>{window.addEventListener('keydown',keys);window.addEventListener('
  @pointerdown="startSidebarResize" @lostpointercapture="stopSidebarResize" @dblclick="setSidebarWidth(SIDEBAR_DEFAULT)"
  @keydown="resizeSidebarWithKey"></div>
 <main class="main">
- <header class="topbar">
+ <header class="topbar" :class="{'analysis-topbar':workspace==='analysis'}">
   <button class="explorer-toggle mobile-explorer" aria-label="显示文件面板" aria-controls="workspace-sidebar" :aria-expanded="explorerVisible" @click="explorerVisible=!explorerVisible"><el-icon><Menu/></el-icon></button>
-  <div class="breadcrumb"><span class="workbench-dot" aria-hidden="true"></span><b>本地工作区</b><template v-if="workspace==='analysis'&&currentFolderEntry"><span>/</span><b class="header-file">{{currentFolderEntry.name}}</b></template></div>
+  <div v-if="workspace==='reader'" class="breadcrumb"><span class="workbench-dot" aria-hidden="true"></span><b>本地工作区</b></div>
+  <div v-if="workspace==='analysis'" class="analysis-header">
+   <h1 id="analysis-title">JSON 分析</h1>
+  <div class="analysis-switch mode-tabs" role="group" aria-label="分析模式">
+   <button :class="{active:analysisMode==='format'}" :aria-pressed="analysisMode==='format'" @click="analysisMode='format'"><WorkspaceGlyph name="braces"/>格式与结构</button>
+   <button :class="{active:analysisMode==='compare'}" :aria-pressed="analysisMode==='compare'" @click="analysisMode='compare'"><WorkspaceGlyph name="compare"/>结构对比</button>
+  </div>
+  </div>
   <div class="desktop-actions"><a class="explorer-toggle project-info" :href="projectUrl" target="_blank" rel="noopener noreferrer" aria-label="软件介绍，在浏览器打开 GitHub" title="软件介绍 · GitHub" @click="openProjectInfo"><span aria-hidden="true">?</span></a><el-button type="primary" class="open-document" @click="chooseFile"><WorkspaceGlyph name="folder"/>打开文件 <kbd>{{openShortcut}}</kbd></el-button></div>
  </header>
- <JsonAnalysis v-show="workspace==='analysis'" :record="analysisRecord"/>
+ <JsonAnalysis v-show="workspace==='analysis'" v-model:mode="analysisMode" :record="analysisRecord"/>
  <section v-show="workspace==='reader'" class="content reader-workspace">
  <div class="reader-heading">
   <div v-if="fileName" class="file-info"><h1 :title="fileName">{{fileName}}</h1><span>{{sizeLabel}}</span></div>

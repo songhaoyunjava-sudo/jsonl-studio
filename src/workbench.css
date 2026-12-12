@@ -83,6 +83,23 @@
   font: 10px var(--code); padding: 4px 5px; margin-left: 3px; border-radius: 4px;
   color: #ffffff; background: #ffffff22;
 }
+.topbar.analysis-topbar { min-height: 46px; padding-block: 5px; }
+.analysis-header { display: flex; align-items: center; flex: 1 1 auto; gap: 12px; min-width: 0; }
+.analysis-header h1 { font-size: 17px; white-space: nowrap; }
+.analysis-header .analysis-switch { align-self: center; white-space: nowrap; }
+.analysis-header .mode-tabs button { min-height: 29px; }
+.content.analysis-workspace { padding-top: 9px; }
+@media (max-width: 760px) {
+  .topbar.analysis-topbar { min-height: 50px; }
+  .analysis-header { gap: 6px; }
+  .analysis-header h1 { font-size: 15px; }
+}
+@media (max-width: 510px) {
+  .analysis-header { display: contents; }
+  .analysis-header h1 { flex: 1 1 0; }
+  .analysis-header .analysis-switch { order: 1; flex: 1 0 100%; }
+  .analysis-header .mode-tabs button { min-height: 36px; }
+}
 .content { gap: 11px; padding: 16px 22px 13px; }
 .page-heading { min-height: 57px; }
 .page-heading h1 { font-size: clamp(21px, 2.25vw, 30px); letter-spacing: -.025em; line-height: 1.26; font-weight: 695; }

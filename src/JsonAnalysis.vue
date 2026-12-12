@@ -1,22 +1,25 @@
 <script setup>
-import {computed,onBeforeUnmount,ref,shallowRef,watch} from 'vue';
+import {computed,nextTick,onBeforeUnmount,ref,shallowRef,watch} from 'vue';
 import {ElMessage} from 'element-plus';
 import AnalysisNode from './AnalysisNode.vue';
+import JsonNodePreview from './JsonNodePreview.vue';
 import WorkspaceGlyph from './WorkspaceGlyph.vue';
 import WorkspaceEmpty from './WorkspaceEmpty.vue';
 import {CopyDocument,Download} from '@element-plus/icons-vue';
 import {MAX_INPUT} from './json-analysis.js';
 
 const props=defineProps({record:Object});
+const mode=defineModel('mode',{type:String,default:'format'});
 const INPUT_PREVIEW=128*1024;
 const emptyInput=()=>({data:'',preview:'',truncated:false});
 const left=shallowRef(emptyInput()),right=shallowRef(emptyInput());
-const fileInput=ref(),rightFile=ref(),origin=ref(''),mode=ref('format'),tab=ref('tree'),indent=ref(2);
+const fileInput=ref(),rightFile=ref(),origin=ref(''),tab=ref('tree'),indent=ref(2);
 const document=shallowRef(null),result=shallowRef(null),error=ref(''),pointer=ref(''),nodeError=ref(''),picked=shallowRef(null),output=shallowRef(null);
 const busy=ref(false),compact=ref(false),sorted=ref(false),revision=ref(0),openDiff=ref(new Set()),diffDetails=ref(new Map());
 const options=computed(()=>({compact:compact.value,sort:sorted.value,indent:indent.value}));
 let worker=null,generation=0,sequence=0,pickRequest=0,outputRequest=0;
 const pending=new Map(),diffPane=ref(),diffPageBusy=ref(false);
+const nodePreviewHeight=ref(160);
 function stopWorker(){
  generation++;
  worker?.terminate();worker=null;
@@ -84,8 +87,13 @@ function setSource(side,data){
  target.value={data,preview,truncated:typeof data==='string'&&data.length>INPUT_PREVIEW};
 }
 function resetInput(value,source){setSource('left',value);origin.value=source;run();}
-watch(()=>props.record,entry=>{
- if(entry){mode.value='format';const value=entry.file??entry.raw??'';resetInput(value,entry.label??entry.file?.name??'');}
+watch(()=>props.record,async entry=>{
+ if(!entry)return;
+ mode.value='format';
+ await nextTick();
+ if(props.record!==entry)return;
+ const value=entry.file??entry.raw??'';
+ resetInput(value,entry.label??entry.file?.name??'');
 },{immediate:true});
 function loadFile(event,side='left'){
  const file=event.target.files?.[0];event.target.value='';if(!file)return;
@@ -186,12 +194,7 @@ async function toggleDiff(id,open){
 }
 </script>
 <template>
- <section class="content analysis-workspace">
-  <div class="page-heading"><div><h1>JSON 分析</h1><p>整理结构、检查语法，保留原始数字精度。</p></div><span class="format-label"><WorkspaceGlyph name="braces"/> JSON</span></div>
-  <div class="analysis-switch mode-tabs" role="group" aria-label="分析模式">
-   <button :class="{active:mode==='format'}" :aria-pressed="mode==='format'" @click="mode='format'"><WorkspaceGlyph name="braces"/>格式与结构</button>
-   <button :class="{active:mode==='compare'}" :aria-pressed="mode==='compare'" @click="mode='compare'"><WorkspaceGlyph name="compare"/>结构对比</button>
-  </div>
+ <section class="content analysis-workspace" aria-labelledby="analysis-title">
   <div class="analysis-grid analysis-panes">
    <section class="analysis-card">
     <header><strong><WorkspaceGlyph name="file"/>{{mode==='compare'?'左侧 JSON':'输入 JSON'}}</strong><span v-if="origin" :title="origin">{{origin}}</span><input ref="fileInput" type="file" accept=".json,.txt,application/json" hidden @change="loadFile"><el-button text size="small" class="pane-open" @click="fileInput.click()">打开 JSON</el-button></header>
@@ -234,8 +237,11 @@ async function toggleDiff(id,open){
        <el-button native-type="submit">定位</el-button>
       </form>
       <p v-if="nodeError" class="analysis-note" role="alert">{{nodeError}}</p>
-      <div class="analysis-tree"><AnalysisNode :key="revision" :node="document.root" :selected="picked?.id" :fetch-children="fetchChildren" @pick="locateNode"/></div>
-      <details v-if="picked" class="analysis-extract" open><summary>选中节点</summary><div class="analysis-actions"><strong>选中节点 · {{pointer||'根'}}</strong><el-button size="small" :disabled="!pointer" @click="copyText(pointer)">复制路径</el-button><el-button size="small" @click="copyNode">复制节点</el-button></div><p v-if="picked.truncated" class="analysis-note">仅预览开头；复制有大小限制。</p><textarea readonly :value="picked.text" aria-label="提取节点"></textarea></details>
+      <div class="analysis-node-area">
+       <div class="analysis-tree"><AnalysisNode :key="revision" :node="document.root" :selected="picked?.id" :fetch-children="fetchChildren" @pick="locateNode"/></div>
+       <JsonNodePreview v-if="picked" v-model:height="nodePreviewHeight" :path="pointer" :text="picked.text" :truncated="picked.truncated"
+        @copy-path="copyText(pointer)" @copy-node="copyNode"/>
+      </div>
      </template>
     </template>
    </section>
@@ -260,3 +266,8 @@ async function toggleDiff(id,open){
   </div>
  </section>
 </template>
+
+<style scoped>
+.analysis-card > .analysis-node-area { display: flex; flex: 1 1 0; min-height: 0; flex-direction: column; }
+.analysis-node-area > .analysis-tree { flex: 1 1 0; min-height: 0; max-height: none; }
+</style>
