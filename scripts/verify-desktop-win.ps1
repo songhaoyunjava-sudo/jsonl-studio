@@ -4,9 +4,16 @@ $path = (Resolve-Path $Installer).Path
 $destination = Join-Path $env:RUNNER_TEMP ('jsonl-studio-check-' + [Guid]::NewGuid().ToString('N'))
 $extensions = @('.json', '.jsonl', '.ndjson')
 function HandlerState($extension) {
-  $extKey = Get-Item "HKCU:\Software\Classes\$extension" -ErrorAction SilentlyContinue
-  $choice = Get-Item "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\$extension\UserChoice" -ErrorAction SilentlyContinue
-  @(@($extKey | ForEach-Object { $_.GetValue('') }), @($choice | ForEach-Object { $_.GetValue('ProgId') })) | ConvertTo-Json -Compress
+  $classes = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey("Software\Classes\$extension")
+  $choice = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey("Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\$extension\UserChoice")
+  try {
+    $defaultValue = if ($null -ne $classes) { [string]$classes.GetValue('', '') } else { '' }
+    $selectedValue = if ($null -ne $choice) { [string]$choice.GetValue('ProgId', '') } else { '' }
+    return (ConvertTo-Json -Compress -InputObject ([ordered]@{ default = $defaultValue; userChoice = $selectedValue }))
+  } finally {
+    if ($null -ne $classes) { $classes.Dispose() }
+    if ($null -ne $choice) { $choice.Dispose() }
+  }
 }
 $existingHandlers = @{}
 foreach ($extension in $extensions) { $existingHandlers[$extension] = HandlerState $extension }
@@ -19,7 +26,10 @@ $progId = 'org.jsonlstudio.reader.Document'
 foreach ($extension in $extensions) {
   $key = Get-Item "HKCU:\Software\Classes\$extension\OpenWithProgids"
   if ($key.GetValueNames() -notcontains $progId) { throw "Missing Open With registration: $extension" }
-  if ((HandlerState $extension) -ne $existingHandlers[$extension]) { throw "Default file handler changed: $extension" }
+  $currentHandler = HandlerState $extension
+  if ($currentHandler -cne $existingHandlers[$extension]) {
+    throw "Default file handler changed: ${extension}; before=$($existingHandlers[$extension]); after=$currentHandler"
+  }
 }
 $command = (Get-Item "HKCU:\Software\Classes\$progId\shell\open\command").GetValue('')
 if ($command -ne ('"' + $exe + '" -- "%1"')) { throw "File handler command is invalid: $command" }

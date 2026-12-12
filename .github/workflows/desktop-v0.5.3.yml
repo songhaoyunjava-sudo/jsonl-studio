@@ -2,7 +2,7 @@ name: Desktop packages v0.5.3
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/desktop-v0.5.3.yml']
+    paths: ['.github/workflows/desktop-v0.5.3.yml', 'scripts/verify-desktop-win.ps1']
   workflow_dispatch:
 permissions:
   contents: read
